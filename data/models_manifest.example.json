@@ -1,0 +1,11 @@
+[
+  {
+    "slug": "example-model-high",
+    "id": "model:example-model-high",
+    "display_name": "Example LLM (high)",
+    "model_name": "Example LLM",
+    "reasoning_effort": "high",
+    "model_tier": "flagship",
+    "in_default_pool": 1
+  }
+]

@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "webnovel-vi-arena",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-03-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "webnovel-vi-arena-db",
+      "database_id": "<YOUR_D1_DATABASE_ID>",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 */6 * * *"]
+  },
+  "vars": {
+    "HF_DATASET_REPO": "<YOUR_HF_NAMESPACE>/webnovel-vi-translation-arena",
+    "SITE_NAME": "Đấu trường Dịch thuật Truyện chữ Trung – Việt"
+  }
+}

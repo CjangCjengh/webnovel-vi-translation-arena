@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars
+data/raw/
+data/runs/
+data/prepared_cache/
+data/r18_reserve_pools.json
+data/candidates_100_raw.json
+*.log
+__pycache__/

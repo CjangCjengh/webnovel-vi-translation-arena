@@ -671,7 +671,7 @@ button:disabled {
 
 .custom-book-form {
   display: grid;
-  grid-template-columns: 1fr 1.35fr auto;
+  grid-template-columns: 1fr 1fr 1.3fr auto;
   gap: 8px;
   align-items: center;
   padding: 10px;
@@ -1357,9 +1357,10 @@ button:disabled {
 }
 
 .cell-ja {
-  font-family: 'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', 'Meiryo', serif;
-  color: var(--ink-secondary);
-  font-size: calc(var(--read-size) - 0.5px);
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Microsoft YaHei', 'PingFang SC', serif;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: calc(var(--read-size) + 0.5px);
 }
 
 .inline-ja-peek {
@@ -1367,9 +1368,11 @@ button:disabled {
   padding: 6px 10px;
   border-radius: 5px;
   background: var(--surface-alt);
-  color: var(--ink-secondary);
-  font-size: 13px;
-  font-family: 'Noto Serif JP', 'Meiryo', serif;
+  border-left: 3px solid var(--amber);
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 14px;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Microsoft YaHei', 'PingFang SC', serif;
 }
 
 /* Stacked Layout Mode */
@@ -1394,9 +1397,24 @@ button:disabled {
 
 .layout-stacked .cell-ja {
   display: block;
-  border-left: none;
-  padding: 2px 0 8px;
-  font-size: calc(var(--read-size) - 0.5px);
+  border-left: 3px solid var(--amber);
+  padding: 8px 14px;
+  margin-top: 4px;
+  margin-bottom: 8px;
+  background: var(--surface-alt);
+  border-radius: 0 6px 6px 0;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: calc(var(--read-size) + 0.5px);
+}
+
+.layout-stacked .cell-ja::before {
+  content: 'Nguyên tác:';
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--amber);
+  margin-right: 6px;
 }
 
 .layout-stacked .cell-a,
@@ -1417,19 +1435,21 @@ button:disabled {
 }
 
 .layout-stacked .cell-a::before {
-  content: '译文 A：';
+  content: 'Bản A:';
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
-  margin-right: 4px;
+  margin-right: 6px;
 }
 
 .layout-stacked .cell-b::before {
-  content: '译文 B：';
+  content: 'Bản B:';
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--blue);
-  margin-right: 4px;
+  margin-right: 6px;
 }
 
 @media (max-width: 980px) {
@@ -1446,14 +1466,23 @@ button:disabled {
     border-left: none;
     padding: 6px 0;
   }
+  .layout-three-col .cell-ja::before {
+    content: '[Nguyên tác] ';
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-weight: 600;
+    color: var(--amber);
+    font-size: 12px;
+  }
   .layout-three-col .cell-a::before {
-    content: '[译文 A] ';
+    content: '[Bản A] ';
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-weight: 600;
     color: var(--accent);
     font-size: 12px;
   }
   .layout-three-col .cell-b::before {
-    content: '[译文 B] ';
+    content: '[Bản B] ';
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-weight: 600;
     color: var(--blue);
     font-size: 12px;
@@ -2466,8 +2495,16 @@ textarea {
 
   .layout-two-col .para-row.peek-open .cell-ja {
     display: block;
-    border-left: none;
-    padding: 4px 0 6px;
+    border-left: 3px solid var(--amber);
+    background: var(--surface-alt);
+    border-radius: 0 6px 6px 0;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+  }
+
+  .layout-stacked .cell-ja {
+    padding: 7px 10px;
+    margin-bottom: 6px;
   }
 
   .layout-stacked .cell-a,
@@ -2487,19 +2524,21 @@ textarea {
   }
 
   .layout-two-col .cell-a::before {
-    content: '译文 A：';
+    content: 'Bản A:';
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 12px;
     font-weight: 600;
     color: var(--accent);
-    margin-right: 4px;
+    margin-right: 6px;
   }
 
   .layout-two-col .cell-b::before {
-    content: '译文 B：';
+    content: 'Bản B:';
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 12px;
     font-weight: 600;
     color: var(--blue);
-    margin-right: 4px;
+    margin-right: 6px;
   }
 
   /* Compact Thumb-Friendly Bottom Vote Dock */

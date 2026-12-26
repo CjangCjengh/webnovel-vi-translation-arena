@@ -3832,3 +3832,140 @@ body.size-lg {
     z-index: 4;
   }
 }
+
+/* =========================================================
+   Mobile Phone Ergonomics & Single-Line Bottom Dock Polish
+   ========================================================= */
+.show-on-mobile {
+  display: none;
+}
+
+.tally-counts,
+.tally-muted,
+.tally-verdict {
+  white-space: nowrap;
+}
+
+.choice-tie {
+  position: relative;
+}
+
+/* Forgiving 34x34px invisible touch target around 20x20px '=' badge */
+.choice-tie::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+
+@media (max-width: 768px) {
+  .show-on-mobile {
+    display: inline;
+  }
+
+  .site-title {
+    font-size: 14.5px;
+    line-height: 1.28;
+  }
+
+  .annotator-pill,
+  .icon-btn {
+    min-height: 30px;
+  }
+
+  .main-nav {
+    gap: 1px;
+  }
+
+  .nav-btn {
+    padding: 6px 7px;
+    font-size: 12px;
+  }
+
+  .reading-toolbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 5px;
+  }
+
+  .reading-toolbar .seg-btn,
+  .reading-toolbar .tool-btn {
+    padding: 5px 8px;
+    font-size: 12px;
+    min-height: 29px;
+  }
+
+  .filter-trigger-group .btn-xs {
+    padding: 4px 9px;
+    min-height: 27px;
+  }
+
+  /* Keep (A), (=), (B) all identical 20x20px and aligned on mobile including 2-col (Ẩn gốc) mode */
+  .layout-three-col .choice-mark,
+  .layout-two-col .choice-mark,
+  .layout-stacked .choice-mark {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .peek-ja-trigger {
+    padding: 3px 9px;
+    font-size: 12px;
+    min-height: 26px;
+  }
+
+  .layout-stacked .cell-b.choice-cell,
+  .layout-three-col .cell-b.choice-cell,
+  .layout-two-col .cell-b.choice-cell {
+    margin-top: 9px;
+  }
+
+  .layout-stacked .choice-tie,
+  .layout-three-col .choice-tie,
+  .layout-two-col .choice-tie {
+    margin-left: 13px;
+    margin-top: 4.5px;
+  }
+
+  /* Single-line non-wrapping bottom dock even on 360px phones */
+  .vote-dock.vote-dock-single {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 7px 10px calc(8px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  .auto-tally-status {
+    flex-wrap: nowrap;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .tally-anytime-note {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+  }
+
+  .btn-dock-stat {
+    padding: 7px 8px;
+    font-size: 12px;
+    min-height: 34px;
+  }
+
+  .btn-next-set {
+    padding: 7px 10px;
+    font-size: 12.5px;
+    min-height: 34px;
+  }
+
+  /* Prevent single CTA button inside .lb-stats-pills (e.g. Đề cử truyện tab) from squeezing to 1/3 width */
+  .lb-stats-pills > button:only-child,
+  .lb-stats-pills > a:only-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

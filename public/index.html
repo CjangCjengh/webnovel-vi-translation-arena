@@ -16,13 +16,13 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
-        <h1 class="site-title">Đấu trường Dịch thuật Truyện chữ Trung – Việt</h1>
+        <h1 class="site-title">Đấu trường Dịch thuật <span class="hide-on-mobile">Truyện chữ </span>Trung – Việt</h1>
         <nav class="main-nav" role="tablist">
           <button class="nav-btn active" data-tab="arena" type="button">Chấm mù A/B</button>
           <button class="nav-btn" data-tab="leaderboard" type="button">Bảng xếp hạng</button>
           <button class="nav-btn" data-tab="books" type="button">Đề cử truyện</button>
           <button class="nav-btn" data-tab="agent" type="button">Gửi bản dịch</button>
-          <button class="nav-btn" data-tab="admin" type="button">Duyệt &amp; Đồng bộ</button>
+          <button class="nav-btn" data-tab="admin" type="button">Quản trị</button>
         </nav>
       </div>
       <div class="user-controls">
@@ -52,7 +52,7 @@
             <div class="seg-group">
               <button type="button" class="seg-btn active" data-layout="stacked">3 dòng</button>
               <button type="button" class="seg-btn hide-on-mobile" data-layout="three-col">3 cột</button>
-              <button type="button" class="seg-btn" data-layout="two-col">2 cột</button>
+              <button type="button" class="seg-btn" data-layout="two-col"><span class="hide-on-mobile">2 cột</span><span class="show-on-mobile">Ẩn gốc</span></button>
             </div>
             <button type="button" id="btnDiffHighlight" class="tool-btn">So khác biệt</button>
             <button type="button" id="btnFontToggle" class="tool-btn">Có chân</button>
@@ -156,14 +156,14 @@
         <div class="vote-dock vote-dock-single" id="voteDock">
           <div class="auto-tally-status" id="autoTallyStatus">
             <span class="tally-muted">A 0 : 0 B</span>
-            <span class="tally-anytime-note">Không cần chọn hết câu, dừng lúc nào cũng được</span>
+            <span class="tally-anytime-note"><span class="hide-on-mobile">Không cần chọn hết câu — dừng lúc nào cũng được</span><span class="show-on-mobile">Dừng tùy ý</span></span>
           </div>
           <div class="dock-right-actions">
             <button id="btnFinishSession" class="btn-secondary btn-dock-stat" type="button" disabled>
               Thống kê (<span id="sessionCountNum">0</span>)
             </button>
             <button type="button" id="btnFinishMatchNext" class="btn-primary btn-next-set">
-              Xong, qua bài khác →
+              <span class="hide-on-mobile">Xong, qua bài khác →</span><span class="show-on-mobile">Bài khác →</span>
             </button>
           </div>
         </div>

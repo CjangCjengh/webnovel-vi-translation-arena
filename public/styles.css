@@ -3279,3 +3279,64 @@ body.size-lg {
     grid-template-columns: 1fr;
   }
 }
+
+/* Inline sentence index inside Nguyên tác in stacked mode (no separate row) */
+.ja-inline-head {
+  display: none;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--amber);
+  margin-right: 6px;
+}
+
+.ja-idx-badge {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-right: 6px;
+  line-height: 1.45;
+  vertical-align: 0.5px;
+}
+
+.layout-stacked .cell-num {
+  display: none !important;
+}
+
+.layout-stacked .cell-ja::before {
+  content: none !important;
+  display: none !important;
+}
+
+.layout-stacked .ja-inline-head {
+  display: inline;
+}
+
+.layout-stacked .cell-ja {
+  margin-top: 0;
+}
+
+@media (max-width: 980px) {
+  .layout-three-col .cell-num {
+    display: none !important;
+  }
+
+  .layout-three-col .cell-ja::before {
+    content: none !important;
+    display: none !important;
+  }
+
+  .layout-three-col .ja-inline-head {
+    display: inline;
+  }
+
+  .layout-three-col .cell-ja {
+    margin-top: 0;
+  }
+}

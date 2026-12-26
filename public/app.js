@@ -1007,7 +1007,7 @@
               ${peekBtnHtml}
             </span>
           </div>
-          <div class="cell-ja">${escapeHtml(zh)}</div>
+          <div class="cell-ja"><span class="ja-inline-head"><span class="ja-idx-badge">#${i + 1}</span>Nguyên tác:</span>${escapeHtml(zh)}</div>
           <div class="cell-a reading-text choice-cell ${curPick === 'left' ? 'is-picked' : ''}" data-choice="left" data-row="${i}" role="button" tabindex="0" aria-pressed="${curPick === 'left' ? 'true' : 'false'}">
             <span class="choice-radio" aria-hidden="true"></span>
             <div class="choice-body"><span class="choice-side-tag tag-a">Bản A</span>${htmlA}${peekHtml}</div>

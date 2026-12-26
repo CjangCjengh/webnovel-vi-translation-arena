@@ -658,7 +658,7 @@
 
     const { countA, countB, countTie, totalPicked, outcome } = computeLineTally();
     if (totalPicked === 0) {
-      statusEl.innerHTML = `<span class="tally-muted">Chọn A hoặc B ngay dưới từng câu</span>`;
+      statusEl.innerHTML = `<span class="tally-muted">Nhấn trực tiếp vào câu A hoặc B thấy hay hơn</span>`;
       btnEl.textContent = 'Xong rồi, đổi bộ test khác →';
       return;
     }
@@ -934,13 +934,11 @@
     rowEl.classList.toggle('row-picked-left', curPick === 'left');
     rowEl.classList.toggle('row-picked-right', curPick === 'right');
     rowEl.classList.toggle('row-picked-tie', curPick === 'tie');
-    rowEl.querySelectorAll('.line-pick-btn').forEach((btn) => {
-      const p = btn.dataset.pick;
-      const active = p === curPick;
-      btn.classList.toggle('is-picked', active);
-      if (p === 'left') btn.textContent = active ? '✓ Chọn A' : 'Chọn A';
-      else if (p === 'right') btn.textContent = active ? '✓ Chọn B' : 'Chọn B';
-      else if (p === 'tie') btn.textContent = active ? '✓ Ngang nhau' : 'Ngang nhau';
+    rowEl.querySelectorAll('.choice-cell').forEach((cell) => {
+      const side = cell.dataset.choice;
+      const active = side === curPick;
+      cell.classList.toggle('is-picked', active);
+      cell.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   }
 
@@ -1003,20 +1001,6 @@
           ? `<button type="button" class="peek-ja-trigger" data-peek-idx="${i}">${showPeek ? 'Ẩn gốc' : 'Nguyên tác'}</button>`
           : '';
 
-      const pickBarHtml = `
-        <div class="line-pick-bar" data-pick-row="${i}">
-          <button type="button" class="line-pick-btn pick-left ${curPick === 'left' ? 'is-picked' : ''}" data-pick="left">${
-            curPick === 'left' ? '✓ Chọn A' : 'Chọn A'
-          }</button>
-          <button type="button" class="line-pick-btn pick-tie ${curPick === 'tie' ? 'is-picked' : ''}" data-pick="tie">${
-            curPick === 'tie' ? '✓ Ngang nhau' : 'Ngang nhau'
-          }</button>
-          <button type="button" class="line-pick-btn pick-right ${curPick === 'right' ? 'is-picked' : ''}" data-pick="right">${
-            curPick === 'right' ? '✓ Chọn B' : 'Chọn B'
-          }</button>
-        </div>
-      `;
-
       rowsHtml.push(`
         <div class="para-row ${showPeek ? 'peek-open' : ''} ${rowPickCls}" data-row-idx="${i}">
           <div class="cell-num">
@@ -1026,9 +1010,14 @@
             </span>
           </div>
           <div class="cell-ja">${escapeHtml(zh)}</div>
-          <div class="cell-a reading-text">${htmlA}${peekHtml}</div>
-          <div class="cell-b reading-text">${htmlB}</div>
-          ${pickBarHtml}
+          <div class="cell-a reading-text choice-cell ${curPick === 'left' ? 'is-picked' : ''}" data-choice="left" data-row="${i}" role="button" tabindex="0" aria-pressed="${curPick === 'left' ? 'true' : 'false'}">
+            <span class="choice-radio" aria-hidden="true"></span>
+            <div class="choice-body"><span class="choice-side-tag tag-a">Bản A</span>${htmlA}${peekHtml}</div>
+          </div>
+          <div class="cell-b reading-text choice-cell ${curPick === 'right' ? 'is-picked' : ''}" data-choice="right" data-row="${i}" role="button" tabindex="0" aria-pressed="${curPick === 'right' ? 'true' : 'false'}">
+            <span class="choice-radio" aria-hidden="true"></span>
+            <div class="choice-body"><span class="choice-side-tag tag-b">Bản B</span>${htmlB}</div>
+          </div>
         </div>
       `);
     }
@@ -1045,12 +1034,27 @@
       });
     });
 
-    container.querySelectorAll('.line-pick-bar').forEach((bar) => {
-      const idx = parseInt(bar.dataset.pickRow, 10);
-      bar.querySelectorAll('.line-pick-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          toggleLinePick(idx, btn.dataset.pick);
-        });
+    container.querySelectorAll('.choice-cell').forEach((cell) => {
+      let downX = 0;
+      let downY = 0;
+      cell.addEventListener('mousedown', (ev) => {
+        downX = ev.clientX;
+        downY = ev.clientY;
+      });
+      cell.addEventListener('click', (ev) => {
+        if (ev.target.closest('button, a, .inline-ja-peek')) return;
+        const moved = Math.hypot(ev.clientX - downX, ev.clientY - downY);
+        const sel = window.getSelection ? String(window.getSelection() || '').trim() : '';
+        if (moved > 6 && sel.length > 0) return;
+        const idx = parseInt(cell.dataset.row, 10);
+        toggleLinePick(idx, cell.dataset.choice);
+      });
+      cell.addEventListener('keydown', (ev) => {
+        if (ev.key === ' ' || ev.key === 'Enter') {
+          ev.preventDefault();
+          const idx = parseInt(cell.dataset.row, 10);
+          toggleLinePick(idx, cell.dataset.choice);
+        }
       });
     });
   }

@@ -4,7 +4,7 @@
     theme: 'vna_theme_v1',
     font: 'vna_font_v1',
     size: 'vna_size_v1',
-    layout: 'vna_layout_v2',
+    layout: 'vna_layout_v3',
     selectedIds: 'vna_selected_ids_v1',
     selectedBooks: 'vna_selected_books_v1',
     voterToken: 'vna_voter_token_v1',
@@ -55,9 +55,7 @@
     voteSyncChain: Promise.resolve(),
     switchingBusy: false,
     lastRecap: null,
-    layout:
-      localStorage.getItem(STORAGE_KEYS.layout) ||
-      (window.matchMedia('(min-width: 981px)').matches ? 'three-col' : 'stacked'),
+    layout: localStorage.getItem(STORAGE_KEYS.layout) || 'stacked',
     diffEnabled: false,
     peekZhRows: new Set(),
     lbFilter: 'all',

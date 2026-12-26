@@ -1125,6 +1125,7 @@
 
     const catGrid = document.getElementById('categorySummaryGrid');
     const cats = (data.category_summaries || []).filter((c) => !c.unrated || c.key === 'ai_flagship');
+    catGrid.classList.toggle('hidden', cats.length === 0);
     catGrid.innerHTML = cats
       .map((c) => {
         const isUnrated = c.unrated || c.matches === 0;

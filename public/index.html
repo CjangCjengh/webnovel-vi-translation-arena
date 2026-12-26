@@ -66,9 +66,7 @@
               />
             </div>
             <div class="filter-quick-btns">
-              <button type="button" class="btn-ghost btn-xs" data-filter-preset="clear">Xóa chọn (mặc định)</button>
-              <button type="button" class="btn-ghost btn-xs" data-filter-preset="flagship-models">Chọn hết AI chủ lực</button>
-              <button type="button" class="btn-ghost btn-xs" data-filter-preset="local-models">Chọn hết mô hình cục bộ</button>
+              <button type="button" class="btn-ghost btn-xs" data-filter-preset="clear">Xóa chọn (tất cả mặc định)</button>
               <button type="button" class="btn-ghost btn-xs" data-filter-preset="match-all">Chọn hết kết quả tìm</button>
               <button type="button" class="btn-ghost btn-xs" data-filter-preset="all">Chọn tất cả</button>
             </div>
@@ -76,10 +74,10 @@
           <div id="selectedParticipantsBar" class="selected-books-bar hidden"></div>
           <div class="filter-columns filter-columns-2">
             <div class="filter-col">
-              <h4>Mô hình AI chủ lực</h4>
+              <h4>Mô hình AI</h4>
               <div id="filterListModels" class="checkbox-grid"></div>
               <div id="localFilterSection" class="hidden">
-                <h4 class="sub-col-hdr">Mô hình cục bộ</h4>
+                <h4 class="sub-col-hdr">Mô hình mở / cục bộ</h4>
                 <div id="filterListLocalModels" class="checkbox-grid"></div>
               </div>
             </div>
@@ -92,8 +90,7 @@
               </div>
             </div>
           </div>
-          <div class="filter-drawer-footer filter-drawer-footer-split">
-            <span class="filter-sub-note">Mô hình cục bộ mặc định không tự bốc thăm, tích chọn để đưa vào chấm</span>
+          <div class="filter-drawer-footer">
             <button id="btnApplyFilter" class="btn-primary btn-sm" type="button">Áp dụng &amp; bốc bài</button>
           </div>
         </div>

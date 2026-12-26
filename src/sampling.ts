@@ -177,7 +177,7 @@ export async function sampleBlindMatch(
   const isCustom = isCustomParticipants || isCustomBooks;
   const poolList = isCustomParticipants
     ? Array.from(new Set(selectedIds!.filter((id) => activeById.has(id)))).map((id) => activeById.get(id)!)
-    : allParticipants.filter((p) => (p.in_default_pool ?? 1) !== 0);
+    : allParticipants;
 
   if (poolList.length < 2) {
     return {

@@ -520,19 +520,13 @@
 
     modelsBox.innerHTML =
       state.participants
-        .filter((p) => p.kind === 'model' && p.model_tier !== 'local' && p.source !== 'community' && matchesParticipantQuery(p, q))
+        .filter((p) => p.kind === 'model' && p.source !== 'community' && matchesParticipantQuery(p, q))
         .map(makeItem)
         .join('') || emptyNote;
 
-    const allLocal = state.participants.filter((p) => p.kind === 'model' && p.model_tier === 'local');
     if (localSec && localBox) {
-      if (allLocal.length === 0) {
-        localSec.classList.add('hidden');
-        localBox.innerHTML = '';
-      } else {
-        localSec.classList.remove('hidden');
-        localBox.innerHTML = allLocal.filter((p) => matchesParticipantQuery(p, q)).map(makeItem).join('') || emptyNote;
-      }
+      localSec.classList.add('hidden');
+      localBox.innerHTML = '';
     }
 
     const allComm = state.participants.filter((p) => p.kind === 'model' && p.source === 'community');
@@ -1228,7 +1222,7 @@
 
         if (p.kind === 'model') {
           if (p.model_tier === 'local') {
-            kindHtml = `<span class="kind-pill kind-local">Mô hình cục bộ</span>`;
+            kindHtml = `<span class="kind-pill kind-local">Mô hình mở / cục bộ</span>`;
           } else if (p.source === 'community') {
             kindHtml = `<span class="kind-pill kind-model">Cộng đồng</span>`;
           } else {
@@ -1239,9 +1233,6 @@
           )}</span>`;
           if (p.source === 'community' && p.submitter_name) {
             nameHtml += `<span class="provisional-tag">@${escapeHtml(p.submitter_name)}</span>`;
-          }
-          if (p.in_default_pool === false) {
-            nameHtml += `<span class="provisional-tag">[Tự chọn]</span>`;
           }
         } else {
           kindHtml = `<span class="kind-pill kind-fan">Dịch giả cá nhân</span>`;

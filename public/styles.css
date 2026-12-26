@@ -1061,9 +1061,7 @@ button:disabled {
 }
 
 .col-headers {
-  position: sticky;
-  top: 56px;
-  z-index: 20;
+  position: static;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border-strong);
   font-size: 13.5px;
@@ -3117,7 +3115,6 @@ body.size-lg {
 }
 
 .col-headers {
-  top: var(--topbar-h, 47px);
   font-size: 13px;
   border-radius: 9px 9px 0 0;
 }

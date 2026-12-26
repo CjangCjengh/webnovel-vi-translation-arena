@@ -476,47 +476,81 @@ export default {
         }
 
         const body = (await req.json()) as Record<string, unknown>;
-        const rawZh = String(body.series_zh ?? '')
+        let rawTitle = String(body.title ?? body.title_vi ?? body.series_zh ?? '')
           .replace(/[\r\n\t]+/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
-        const cleanedZh = rawZh.replace(/^[《『「【«]+|[》』」】»]+$/g, '').trim();
-        if (cleanedZh.length < 2 || cleanedZh.length > 120) {
-          return jsonResp({ error: 'Vui lòng nhập tên truyện tiếng Trung hợp lệ (2–120 ký tự)' }, 400);
+        let rawUrl = String(body.source_url ?? '').trim();
+        const cleanNote = body.note ? String(body.note).trim().slice(0, 200) || null : null;
+
+        // If user pasted a URL straight into the title box and left source_url empty, treat it as URL
+        if (
+          !rawUrl &&
+          rawTitle &&
+          (/^https?:\/\//i.test(rawTitle) || /^(www\.|[a-z0-9-]+\.(com|cn|net|org|vn|io|me|cc|tw)\/\S+)/i.test(rawTitle))
+        ) {
+          rawUrl = rawTitle;
+          rawTitle = '';
         }
 
-        const rawVi = String(body.title_vi ?? '')
-          .replace(/[\r\n\t]+/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .replace(/^[《『「【«]+|[》』」】»]+$/g, '')
-          .trim();
-        const cleanedVi = (rawVi || cleanedZh).slice(0, 140);
-
-        const parsedSrc = normalizeWebnovelUrl(String(body.source_url ?? ''));
-        if ('error' in parsedSrc) {
-          return jsonResp({ error: parsedSrc.error }, 400);
+        let cleanedTitle = rawTitle.replace(/^[《『「【«"']+|[》』」】»"']+$/g, '').trim();
+        if (cleanedTitle.length > 140) {
+          cleanedTitle = cleanedTitle.slice(0, 140).trim();
         }
 
-        const nfcZh = cleanedZh.normalize('NFC').trim();
-        let matchedRow = await env.DB.prepare(
-          `SELECT series_zh, title_vi, source, source_url
-           FROM corpus_series
-           WHERE LOWER(series_zh) IN (LOWER(?), LOWER(?))
-              OR LOWER(title_vi) IN (LOWER(?), LOWER(?))
-              OR source_url = ?
-           LIMIT 1`
-        )
-          .bind(cleanedZh, nfcZh, cleanedVi, cleanedZh, parsedSrc.url)
-          .first<{ series_zh: string; title_vi: string; source: string | null; source_url: string | null }>();
+        let parsedSrc: { url: string; canonicalKey: string } | null = null;
+        if (rawUrl) {
+          const p = normalizeWebnovelUrl(rawUrl);
+          if ('error' in p) {
+            return jsonResp({ error: p.error }, 400);
+          }
+          parsedSrc = p;
+        }
 
-        if (!matchedRow) {
-          const { results: customRows } = await env.DB.prepare(
+        if (!cleanedTitle && !parsedSrc) {
+          return jsonResp({ error: 'Vui lòng nhập tên truyện hoặc dán liên kết truyện' }, 400);
+        }
+
+        let derivedLabelFromUrl = '';
+        if (!cleanedTitle && parsedSrc) {
+          try {
+            const u = new URL(parsedSrc.url);
+            const hostClean = u.hostname.replace(/^www\./i, '');
+            let pathClean = u.pathname.replace(/\/+$/, '');
+            try {
+              pathClean = decodeURIComponent(pathClean);
+            } catch {
+              // keep raw pathname
+            }
+            derivedLabelFromUrl = `${hostClean}${pathClean}${u.search}`.slice(0, 120);
+          } catch {
+            derivedLabelFromUrl = parsedSrc.url.slice(0, 120);
+          }
+        }
+
+        const nfcTitle = (cleanedTitle || derivedLabelFromUrl).normalize('NFC').trim();
+        let matchedRow: { series_zh: string; title_vi: string; source: string | null; source_url: string | null } | null =
+          null;
+
+        if (cleanedTitle) {
+          matchedRow = await env.DB.prepare(
+            `SELECT series_zh, title_vi, source, source_url
+             FROM corpus_series
+             WHERE LOWER(series_zh) IN (LOWER(?), LOWER(?))
+                OR LOWER(title_vi) IN (LOWER(?), LOWER(?))
+             LIMIT 1`
+          )
+            .bind(cleanedTitle, nfcTitle, cleanedTitle, nfcTitle)
+            .first<{ series_zh: string; title_vi: string; source: string | null; source_url: string | null }>();
+        }
+
+        if (!matchedRow && parsedSrc) {
+          const { results: urlRows } = await env.DB.prepare(
             `SELECT series_zh, title_vi, source, source_url
              FROM corpus_series
              WHERE source_url IS NOT NULL`
           ).all<{ series_zh: string; title_vi: string; source: string | null; source_url: string | null }>();
-          for (const cr of customRows) {
+          for (const cr of urlRows) {
             if (!cr.source_url) continue;
             const p = normalizeWebnovelUrl(cr.source_url);
             if (!('error' in p) && p.canonicalKey === parsedSrc.canonicalKey) {
@@ -529,25 +563,42 @@ export default {
         const now = new Date().toISOString();
 
         if (matchedRow) {
-          if (!matchedRow.source_url) {
+          if (!matchedRow.source_url && parsedSrc) {
             await env.DB.prepare(`UPDATE corpus_series SET source_url = ? WHERE series_zh = ?`)
               .bind(parsedSrc.url, matchedRow.series_zh)
               .run();
           }
 
           const existingVote = await env.DB.prepare(
-            `SELECT id FROM book_suggestion_votes WHERE series_zh = ? AND voter_key = ?`
+            `SELECT id, note FROM book_suggestion_votes WHERE series_zh = ? AND voter_key = ?`
           )
             .bind(matchedRow.series_zh, voter.voterKey)
-            .first<{ id: string }>();
+            .first<{ id: string; note: string | null }>();
 
           if (!existingVote) {
             await env.DB.prepare(
               `INSERT INTO book_suggestion_votes
                (id, series_zh, voter_key, annotator_id, voter_nickname, note, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
             )
-              .bind(crypto.randomUUID(), matchedRow.series_zh, voter.voterKey, voter.annotatorId, voter.nickname, now, now)
+              .bind(
+                crypto.randomUUID(),
+                matchedRow.series_zh,
+                voter.voterKey,
+                voter.annotatorId,
+                voter.nickname,
+                cleanNote,
+                now,
+                now
+              )
+              .run();
+          } else if (cleanNote && cleanNote !== existingVote.note) {
+            await env.DB.prepare(
+              `UPDATE book_suggestion_votes
+               SET note = ?, annotator_id = COALESCE(?, annotator_id), voter_nickname = COALESCE(?, voter_nickname), updated_at = ?
+               WHERE id = ?`
+            )
+              .bind(cleanNote, voter.annotatorId, voter.nickname, now, existingVote.id)
               .run();
           }
 
@@ -563,9 +614,10 @@ export default {
             existed: true,
             series_zh: matchedRow.series_zh,
             title_vi: matchedRow.title_vi,
-            source: matchedRow.source || 'corpus',
-            source_url: matchedRow.source_url || parsedSrc.url,
+            source: matchedRow.source || 'custom',
+            source_url: matchedRow.source_url || (parsedSrc ? parsedSrc.url : null),
             voted: true,
+            note: cleanNote ?? existingVote?.note ?? '',
             votes_count: cntRow?.cnt ?? 1,
           });
         }
@@ -580,32 +632,37 @@ export default {
           .bind(voter.voterKey, since24h)
           .first<{ cnt: number }>();
 
-        if ((quotaRow?.cnt ?? 0) >= 20) {
+        if ((quotaRow?.cnt ?? 0) >= 30) {
           return jsonResp({ error: 'Đã đạt giới hạn đề cử truyện mới trong 24 giờ qua' }, 429);
         }
+
+        const finalKey = nfcTitle.slice(0, 140);
+        const finalVi = (cleanedTitle || derivedLabelFromUrl).slice(0, 140);
+        const finalUrl = parsedSrc ? parsedSrc.url : null;
 
         await env.DB.batch([
           env.DB.prepare(
             `INSERT INTO corpus_series
              (series_zh, title_vi, author, genre, search_aliases, source, source_url, created_at)
              VALUES (?, ?, '', '', '', 'custom', ?, ?)`
-          ).bind(cleanedZh, cleanedVi, parsedSrc.url, now),
+          ).bind(finalKey, finalVi, finalUrl, now),
           env.DB.prepare(
             `INSERT INTO book_suggestion_votes
              (id, series_zh, voter_key, annotator_id, voter_nickname, note, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`
-          ).bind(crypto.randomUUID(), cleanedZh, voter.voterKey, voter.annotatorId, voter.nickname, now, now),
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(crypto.randomUUID(), finalKey, voter.voterKey, voter.annotatorId, voter.nickname, cleanNote, now, now),
         ]);
 
         return jsonResp({
           ok: true,
           created: true,
           existed: false,
-          series_zh: cleanedZh,
-          title_vi: cleanedVi,
+          series_zh: finalKey,
+          title_vi: finalVi,
           source: 'custom',
-          source_url: parsedSrc.url,
+          source_url: finalUrl,
           voted: true,
+          note: cleanNote ?? '',
           votes_count: 1,
         });
       }
@@ -755,7 +812,9 @@ export default {
 
         const body = (await req.json()) as Record<string, unknown>;
         const assignmentId = String(body.assignment_id ?? '').trim();
-        const outcome = String(body.outcome ?? '').trim() as 'left' | 'right' | 'tie';
+        const outcome = String(body.outcome ?? '').trim() as 'left' | 'right' | 'tie' | 'none';
+        const finalize = Boolean(body.finalize);
+        const includeReveal = body.include_reveal === undefined ? true : Boolean(body.include_reveal);
         const reason = body.reason ? String(body.reason).trim().slice(0, 1000) : null;
         const readDurationMs =
           typeof body.read_duration_ms === 'number' && body.read_duration_ms >= 0
@@ -765,11 +824,11 @@ export default {
         let lineCommentsJson: string | null = null;
         if (Array.isArray(body.line_comments)) {
           const cleaned = (body.line_comments as Array<Record<string, unknown>>)
-            .slice(0, 60)
+            .slice(0, 80)
             .map((item) => {
               const lineIndex = typeof item.line_index === 'number' ? Math.floor(item.line_index) : -1;
               const prefRaw = item.preference ? String(item.preference).trim() : '';
-              const preference = ['left', 'right', 'both_bad'].includes(prefRaw) ? prefRaw : null;
+              const preference = ['left', 'right', 'tie', 'both_bad'].includes(prefRaw) ? prefRaw : null;
               const comment = item.comment ? String(item.comment).trim().slice(0, 300) : '';
               return { line_index: lineIndex, preference, comment };
             })
@@ -779,7 +838,7 @@ export default {
           }
         }
 
-        if (!assignmentId || !['left', 'right', 'tie'].includes(outcome)) {
+        if (!assignmentId || !['left', 'right', 'tie', 'none'].includes(outcome)) {
           return jsonResp({ error: 'Tham số bỏ phiếu không hợp lệ' }, 400);
         }
 
@@ -804,9 +863,40 @@ export default {
           return jsonResp({ error: 'Phiếu bầu của câu này đã bị hủy, không thể tính lại' }, 400);
         }
 
-        if (asg.status === 'assigned') {
+        const existingVote = await env.DB.prepare(
+          `SELECT id FROM votes WHERE assignment_id = ? AND annotator_id = ?`
+        )
+          .bind(asg.id, ann.id)
+          .first<{ id: string }>();
+
+        const now = new Date().toISOString();
+
+        if (outcome === 'none') {
+          if (existingVote) {
+            await env.DB.batch([
+              env.DB.prepare(`DELETE FROM votes WHERE id = ?`).bind(existingVote.id),
+              env.DB.prepare(`UPDATE match_assignments SET status = 'assigned' WHERE id = ?`).bind(asg.id),
+              env.DB.prepare(
+                `UPDATE annotators SET votes_count = MAX(0, votes_count - 1), last_seen_at = ? WHERE id = ?`
+              ).bind(now, ann.id),
+            ]);
+            if (finalize) {
+              await recomputeAndPersistRatings(env.DB);
+            } else {
+              ctx.waitUntil(recomputeAndPersistRatings(env.DB));
+            }
+          }
+          return jsonResp({
+            ok: true,
+            outcome: 'none',
+            cleared: true,
+            had_vote: Boolean(existingVote),
+            reveal: null,
+          });
+        }
+
+        if (!existingVote) {
           const voteId = crypto.randomUUID();
-          const now = new Date().toISOString();
           await env.DB.batch([
             env.DB.prepare(
               `INSERT INTO votes
@@ -835,41 +925,62 @@ export default {
               ann.id
             ),
           ]);
+        } else {
+          await env.DB.batch([
+            env.DB.prepare(
+              `UPDATE votes
+               SET outcome = ?, reason = ?, line_comments_json = ?, read_duration_ms = ?, synced_to_hf = 0
+               WHERE id = ?`
+            ).bind(outcome, reason, lineCommentsJson, readDurationMs, existingVote.id),
+            env.DB.prepare(`UPDATE match_assignments SET status = 'voted' WHERE id = ?`).bind(asg.id),
+            env.DB.prepare(`UPDATE annotators SET last_seen_at = ? WHERE id = ?`).bind(now, ann.id),
+          ]);
+        }
 
+        if (finalize) {
+          await recomputeAndPersistRatings(env.DB);
+        } else {
           ctx.waitUntil(recomputeAndPersistRatings(env.DB));
         }
 
-        const { results: partRows } = await env.DB.prepare(`SELECT * FROM participants WHERE id IN (?, ?)`)
-          .bind(asg.left_participant_id, asg.right_participant_id)
-          .all<ParticipantRow>();
-        const pMap = new Map<string, ParticipantRow>();
-        for (const r of partRows) pMap.set(r.id, r);
+        let reveal: { left: unknown; right: unknown } | null = null;
+        if (includeReveal) {
+          const { results: partRows } = await env.DB.prepare(`SELECT * FROM participants WHERE id IN (?, ?)`)
+            .bind(asg.left_participant_id, asg.right_participant_id)
+            .all<ParticipantRow>();
+          const pMap = new Map<string, ParticipantRow>();
+          for (const r of partRows) pMap.set(r.id, r);
 
-        const formatParticipant = (p?: ParticipantRow) =>
-          p
-            ? {
-                id: p.id,
-                display_name: p.display_name,
-                kind: p.kind,
-                model_tier: getParticipantTier(p),
-                in_default_pool: (p.in_default_pool ?? 1) !== 0,
-                model_name: p.model_name,
-                reasoning_effort: p.reasoning_effort,
-                translator_name: p.translator_name,
-                source: p.source,
-                submitter_name: p.submitter_name,
-                elo_rating: p.elo_rating,
-                matches_count: p.matches_count,
-              }
-            : null;
+          const formatParticipant = (p?: ParticipantRow) =>
+            p
+              ? {
+                  id: p.id,
+                  display_name: p.display_name,
+                  kind: p.kind,
+                  model_tier: getParticipantTier(p),
+                  in_default_pool: (p.in_default_pool ?? 1) !== 0,
+                  model_name: p.model_name,
+                  reasoning_effort: p.reasoning_effort,
+                  translator_name: p.translator_name,
+                  source: p.source,
+                  submitter_name: p.submitter_name,
+                  elo_rating: p.elo_rating,
+                  matches_count: p.matches_count,
+                }
+              : null;
+
+          reveal = {
+            left: formatParticipant(pMap.get(asg.left_participant_id)),
+            right: formatParticipant(pMap.get(asg.right_participant_id)),
+          };
+        }
 
         return jsonResp({
           ok: true,
           outcome,
-          reveal: {
-            left: formatParticipant(pMap.get(asg.left_participant_id)),
-            right: formatParticipant(pMap.get(asg.right_participant_id)),
-          },
+          created: !existingVote,
+          updated: Boolean(existingVote),
+          reveal,
         });
       }
 

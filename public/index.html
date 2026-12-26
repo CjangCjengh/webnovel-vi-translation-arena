@@ -155,92 +155,29 @@
 
         <div id="arenaAlert" class="alert-box hidden"></div>
 
+        <div id="lastMatchRecapBar" class="last-match-recap hidden"></div>
+
         <!-- Synchronized Comparison Surface -->
         <div id="comparisonSurface" class="comparison-surface layout-stacked">
-          <div class="line-eval-banner">
-            <span>Nhấn <strong>+ Nhận xét đoạn</strong> để ghi chú riêng từng câu</span>
-          </div>
           <div class="col-headers" id="colHeaders">
             <div class="col-hdr col-hdr-num">#</div>
             <div class="col-hdr col-hdr-ja">Nguyên tác tiếng Trung</div>
             <div class="col-hdr col-hdr-a">
               <span>Bản dịch A</span>
-              <span id="revealBadgeA" class="reveal-pill hidden"></span>
             </div>
             <div class="col-hdr col-hdr-b">
               <span>Bản dịch B</span>
-              <span id="revealBadgeB" class="reveal-pill hidden"></span>
             </div>
           </div>
           <div id="paragraphRows" class="paragraph-rows"></div>
         </div>
 
-        <!-- Sticky Bottom Voting & Post-Vote Reveal Bar -->
-        <div class="vote-dock" id="voteDock">
-          <div id="voteFormArea" class="vote-form-area">
-            <div class="mobile-dock-aux">
-              <button type="button" id="btnToggleMobileReason" class="btn-ghost btn-xs mobile-reason-toggle">
-                + Lý do chấm (tùy chọn)
-              </button>
-              <button type="button" id="btnSkipMatchMobile" class="btn-ghost btn-xs mobile-skip-inline">Bỏ qua</button>
-            </div>
-            <div class="reason-row" id="reasonDrawer">
-              <div class="quick-tags" id="quickReasonTags">
-                <button type="button" class="tag-chip" data-tag="Văn phong tự nhiên, mượt mà">Văn phong tự nhiên, mượt mà</button>
-                <button type="button" class="tag-chip" data-tag="Lời thoại đúng khí chất nhân vật">Lời thoại đúng khí chất nhân vật</button>
-                <button type="button" class="tag-chip" data-tag="Sát nghĩa &amp; chi tiết nguyên tác">Sát nghĩa &amp; chi tiết nguyên tác</button>
-                <button type="button" class="tag-chip" data-tag="Bản kia đậm mùi convert / dịch máy">Bản kia đậm mùi convert / dịch máy</button>
-                <button type="button" class="tag-chip" data-tag="Bản kia sai âm Hán-Việt / tên riêng / xưng hô">Bản kia sai âm Hán-Việt / tên riêng / xưng hô</button>
-              </div>
-              <input
-                type="text"
-                id="voteReasonInput"
-                class="reason-input"
-                maxlength="500"
-                placeholder="Ghi chú thêm (tùy chọn)…"
-              />
-            </div>
-            <div class="vote-buttons-row">
-              <button type="button" class="vote-btn vote-left" data-outcome="left">
-                <span class="vote-key">1</span>
-                <span class="vote-label-full">Bản dịch A hay hơn</span>
-                <span class="vote-label-short">A hay hơn</span>
-              </button>
-              <button type="button" class="vote-btn vote-tie" data-outcome="tie">
-                <span class="vote-key">2</span>
-                <span class="vote-label-full">Tương đương nhau</span>
-                <span class="vote-label-short">Ngang nhau</span>
-              </button>
-              <button type="button" class="vote-btn vote-right" data-outcome="right">
-                <span class="vote-key">3</span>
-                <span class="vote-label-full">Bản dịch B hay hơn</span>
-                <span class="vote-label-short">B hay hơn</span>
-              </button>
-              <button type="button" id="btnSkipMatch" class="btn-ghost btn-sm skip-btn" title="Đổi bài khác không tính phiếu">Bỏ qua</button>
-            </div>
-          </div>
-
-          <!-- Post-vote Instant Identity Reveal -->
-          <div id="voteRevealArea" class="vote-reveal-area hidden">
-            <div class="reveal-summary-grid">
-              <div id="revealCardLeft" class="reveal-card">
-                <div class="reveal-side-label">Danh tính Bản A</div>
-                <div class="reveal-name" id="revealNameLeft">—</div>
-                <div class="reveal-meta" id="revealMetaLeft">—</div>
-              </div>
-              <div class="reveal-vs-center" id="revealOutcomeLabel">Đã ghi nhận phiếu</div>
-              <div id="revealCardRight" class="reveal-card">
-                <div class="reveal-side-label">Danh tính Bản B</div>
-                <div class="reveal-name" id="revealNameRight">—</div>
-                <div class="reveal-meta" id="revealMetaRight">—</div>
-              </div>
-            </div>
-            <div class="reveal-actions">
-              <button type="button" id="btnNextMatch" class="btn-primary">Bài tiếp theo<span class="hide-on-mobile"> (Enter)</span></button>
-              <button type="button" id="btnRevokeVote" class="btn-outline btn-revoke-vote">Hủy phiếu này</button>
-              <button type="button" id="btnFinishFromReveal" class="btn-secondary">Kết thúc lượt &amp; xem thống kê</button>
-            </div>
-          </div>
+        <!-- Single-Line Auto-Tallied Bottom Bar -->
+        <div class="vote-dock vote-dock-single" id="voteDock">
+          <div class="auto-tally-status" id="autoTallyStatus">Chọn A hoặc B ngay dưới từng câu</div>
+          <button type="button" id="btnFinishMatchNext" class="btn-primary btn-next-set">
+            Xong rồi, đổi bộ test khác →
+          </button>
         </div>
       </div>
     </section>
@@ -310,95 +247,52 @@
       </div>
     </section>
 
-    <!-- TAB 3: BOOK SUGGESTIONS / WISHLIST -->
+    <!-- TAB 3: DIRECT BOOK SUGGESTIONS -->
     <section id="tab-books" class="tab-panel">
       <div class="section-header-row">
         <div>
-          <h2>Đề cử truyện chữ muốn đưa vào chấm</h2>
-          <p class="section-desc">Bình chọn truyện trong danh mục hoặc đề cử truyện mạng tiếng Trung mới kèm liên kết nguồn.</p>
+          <h2>Đề cử truyện muốn đưa vào test</h2>
+          <p class="section-desc">Điền trực tiếp tên truyện (tiếng Việt hoặc tiếng Trung) hoặc dán liên kết nguồn là xong.</p>
         </div>
         <div class="lb-stats-pills">
-          <div class="stat-box">
-            <span class="stat-label">Kho truyện</span>
-            <strong id="bookStatCorpusTotal">16</strong>
-          </div>
-          <div class="stat-box">
-            <span class="stat-label">Đã vào bộ đề</span>
-            <strong id="bookStatInArena">15</strong>
-          </div>
-          <div class="stat-box">
-            <span class="stat-label">Truyện có phiếu</span>
-            <strong id="bookStatVotedSeries">0</strong>
-          </div>
+          <button type="button" id="btnJumpToHumanContribute" class="btn-outline btn-sm">
+            Có sẵn bản dịch? Tự ứng cử ↗
+          </button>
         </div>
       </div>
 
-      <div id="bookWishlistCard" class="card wishlist-board-card hidden">
-        <div class="card-hdr-flex">
-          <h3>Bảng xếp hạng đề cử</h3>
-        </div>
-        <div id="bookWishlistGrid" class="wishlist-top-grid"></div>
-      </div>
-
-      <div class="card corpus-browser-card">
-        <div class="corpus-toolbar">
-          <div class="corpus-search-row">
+      <div class="card direct-nominate-card">
+        <form id="customBookForm" class="direct-nominate-form">
+          <div class="direct-nominate-grid">
             <input
               type="text"
-              id="corpusSearchInput"
-              class="corpus-search-input"
-              placeholder="Tìm tên truyện (hỗ trợ tiếng Việt, tiếng Trung)"
-            />
-            <button type="button" id="btnToggleCustomBookForm" class="btn-outline btn-sm corpus-add-btn">
-              + Đề cử truyện ngoài danh sách
-            </button>
-            <button type="button" id="btnJumpToHumanContribute" class="btn-ghost btn-sm corpus-add-btn link-accent-btn">
-              Tự ứng cử bản dịch ↗
-            </button>
-          </div>
-          <form id="customBookForm" class="custom-book-form hidden">
-            <input
-              type="text"
-              id="inputCustomBookZh"
-              maxlength="120"
-              required
-              placeholder="Tên truyện tiếng Trung"
-            />
-            <input
-              type="text"
-              id="inputCustomBookVi"
+              id="inputCustomBookTitle"
               maxlength="140"
-              placeholder="Tên tiếng Việt (tùy chọn)"
+              placeholder="Tên truyện (tiếng Việt hoặc tiếng Trung)…"
             />
             <input
               type="text"
               id="inputCustomBookUrl"
               maxlength="300"
-              required
-              placeholder="Liên kết nguồn (qidian, jjwxc, fanqie…)"
+              placeholder="Hoặc dán liên kết truyện (qidian, jjwxc, fanqie, metruyenchu…)"
             />
-            <button type="submit" id="btnSubmitCustomBook" class="btn-primary btn-sm">Gửi đề cử</button>
-          </form>
-          <div class="corpus-controls-row">
-            <div class="seg-group">
-              <button type="button" class="seg-btn active" data-corpus-filter="all">Tất cả</button>
-              <button type="button" class="seg-btn" data-corpus-filter="unadded">Chưa vào đề</button>
-              <button type="button" class="seg-btn" data-corpus-filter="custom">Ngoài danh sách</button>
-              <button type="button" class="seg-btn" data-corpus-filter="mine">Tôi đã đề cử</button>
-              <button type="button" class="seg-btn" data-corpus-filter="in_arena">Đã có trong đề</button>
-            </div>
-            <div class="seg-group">
-              <button type="button" class="seg-btn active" data-corpus-sort="votes">Theo phiếu</button>
-              <button type="button" class="seg-btn" data-corpus-sort="title">Theo tên truyện</button>
-            </div>
+            <input
+              type="text"
+              id="inputCustomBookNote"
+              maxlength="200"
+              placeholder="Ghi chú / chương muốn test (tùy chọn)"
+            />
+            <button type="submit" id="btnSubmitCustomBook" class="btn-primary">Gửi đề cử</button>
           </div>
-        </div>
+        </form>
+      </div>
 
-        <div id="corpusResultMeta" class="corpus-result-meta">Đang tải danh mục truyện…</div>
-        <div id="corpusBookList" class="corpus-book-grid"></div>
-        <div id="corpusLoadMoreWrap" class="corpus-load-more hidden">
-          <button type="button" id="btnLoadMoreCorpus" class="btn-outline btn-sm">Xem thêm</button>
+      <div class="card" style="margin-top:16px">
+        <div class="card-hdr-flex" style="margin-bottom:10px">
+          <h3 style="margin:0">Danh sách độc giả đã đề cử</h3>
+          <span id="nominatedBooksMeta" class="section-desc">Đang tải…</span>
         </div>
+        <div id="nominatedBookList" class="corpus-book-grid"></div>
       </div>
     </section>
 
@@ -642,10 +536,10 @@
 
       <div class="identity-tabs">
         <form id="formNewAnnotator" class="form-stack">
-          <h4>Tạo biệt danh mới</h4>
+          <h4 id="headingNicknameForm">Đổi biệt danh hiển thị</h4>
           <div class="input-inline">
             <input type="text" id="inputNewNickname" maxlength="32" required placeholder="Nhập biệt danh của bạn…" />
-            <button type="submit" class="btn-primary">Lưu &amp; bắt đầu</button>
+            <button type="submit" class="btn-primary">Lưu biệt danh</button>
           </div>
         </form>
 

@@ -45,24 +45,19 @@
     voterToken: '',
     corpusBooks: [],
     corpusLoaded: false,
-    corpusFilter: 'all', // 'all' | 'unadded' | 'custom' | 'mine' | 'in_arena'
-    corpusSort: 'votes', // 'votes' | 'title'
-    corpusQuery: '',
-    corpusPageSize: 48,
-    corpusVisibleCount: 48,
     sessionId: sessionStorage.getItem(STORAGE_KEYS.sessionId) || randomSessionId(),
     sessionCount: parseInt(sessionStorage.getItem(STORAGE_KEYS.sessionCount) || '0', 10) || 0,
     currentMatch: null,
     matchLoadedAt: 0,
-    votedReveal: null,
-    voteRevoked: false,
-    votingBusy: false,
-    revokingBusy: false,
+    linePicks: new Map(), // lineIdx -> 'left' | 'right' | 'tie'
+    currentMatchCounted: false,
+    lastSyncedSignature: '',
+    voteSyncChain: Promise.resolve(),
+    switchingBusy: false,
+    lastRecap: null,
     layout: localStorage.getItem(STORAGE_KEYS.layout) || 'stacked',
     diffEnabled: false,
     peekZhRows: new Set(),
-    lineNotes: new Map(),
-    editingLineIdx: null,
     lbFilter: 'all',
     lbData: null,
     submitMode: 'agent',
@@ -292,6 +287,17 @@
           }
         }
       }
+      if (!state.annotator) {
+        const guestNick = `Độc giả #${1000 + Math.floor(Math.random() * 9000)}`;
+        const created = await apiFetch('/api/annotator/register', {
+          method: 'POST',
+          body: JSON.stringify({ nickname: guestNick }),
+        }).catch(() => null);
+        if (created) {
+          state.annotator = created;
+          localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(created));
+        }
+      }
     } catch {
       state.annotator = null;
     }
@@ -318,8 +324,6 @@
 
     document.getElementById('sessionCountNum').textContent = String(state.sessionCount);
     document.getElementById('btnFinishSession').disabled = state.sessionCount === 0;
-    const btnFinishRev = document.getElementById('btnFinishFromReveal');
-    if (btnFinishRev) btnFinishRev.disabled = state.sessionCount === 0;
   }
 
   function openModal(id) {
@@ -614,33 +618,268 @@
     }
   }
 
-  // --- Arena Match Loading & Rendering ---
-  async function loadNextMatch() {
-    if (!state.annotator) {
-      openModal('modalAnnotator');
+  // --- Arena Match Loading, Sentence-by-Sentence Picking & Auto-Tally ---
+  function computeLineTally() {
+    let countA = 0;
+    let countB = 0;
+    let countTie = 0;
+    const lineComments = [];
+    const sortedIdx = Array.from(state.linePicks.keys()).sort((a, b) => a - b);
+    for (const idx of sortedIdx) {
+      const pref = state.linePicks.get(idx);
+      if (pref === 'left') countA++;
+      else if (pref === 'right') countB++;
+      else if (pref === 'tie') countTie++;
+      if (pref) {
+        lineComments.push({ line_index: idx, preference: pref, comment: '' });
+      }
+    }
+    const totalPicked = countA + countB + countTie;
+    let outcome = 'none';
+    if (totalPicked > 0) {
+      if (countA > countB) outcome = 'left';
+      else if (countB > countA) outcome = 'right';
+      else outcome = 'tie';
+    }
+    const reason =
+      totalPicked > 0
+        ? `Theo câu: A ${countA} – ${countB} B${countTie > 0 ? ` (${countTie} ngang)` : ''}`
+        : null;
+    const signature = `${outcome}|${ sortedIdx.map((i) => `${i}:${state.linePicks.get(i)}`).join(',') }`;
+    return { countA, countB, countTie, totalPicked, outcome, reason, lineComments, signature };
+  }
+
+  function renderAutoTallyDock() {
+    const statusEl = document.getElementById('autoTallyStatus');
+    const btnEl = document.getElementById('btnFinishMatchNext');
+    if (!statusEl || !btnEl) return;
+
+    const { countA, countB, countTie, totalPicked, outcome } = computeLineTally();
+    if (totalPicked === 0) {
+      statusEl.innerHTML = `<span class="tally-muted">Chọn A hoặc B ngay dưới từng câu</span>`;
+      btnEl.textContent = 'Xong rồi, đổi bộ test khác →';
       return;
+    }
+
+    const verdictHtml =
+      outcome === 'left'
+        ? `<span class="tally-verdict verdict-left">A nhiều hơn</span>`
+        : outcome === 'right'
+          ? `<span class="tally-verdict verdict-right">B nhiều hơn</span>`
+          : `<span class="tally-verdict verdict-tie">Ngang nhau</span>`;
+    const tiePart = countTie > 0 ? ` <span class="tally-muted">· Ngang ${countTie}</span>` : '';
+    statusEl.innerHTML = `<span class="tally-counts">Tổng: <strong class="cnt-a">A ${countA}</strong> – <strong class="cnt-b">${countB} B</strong>${tiePart}</span> ${verdictHtml}`;
+    btnEl.textContent = 'Xong rồi, đổi bộ test khác →';
+  }
+
+  function updateSessionCountersForActiveMatch(hasActiveVote) {
+    if (hasActiveVote && !state.currentMatchCounted) {
+      state.currentMatchCounted = true;
+      state.sessionCount += 1;
+      sessionStorage.setItem(STORAGE_KEYS.sessionCount, String(state.sessionCount));
+      if (state.annotator) {
+        state.annotator.votes_count = (state.annotator.votes_count || 0) + 1;
+        localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(state.annotator));
+      }
+      renderAnnotatorUI();
+    } else if (!hasActiveVote && state.currentMatchCounted) {
+      state.currentMatchCounted = false;
+      state.sessionCount = Math.max(0, state.sessionCount - 1);
+      sessionStorage.setItem(STORAGE_KEYS.sessionCount, String(state.sessionCount));
+      if (state.annotator) {
+        state.annotator.votes_count = Math.max(0, (state.annotator.votes_count || 1) - 1);
+        localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(state.annotator));
+      }
+      renderAnnotatorUI();
+    }
+  }
+
+  function enqueueVoteSync({ finalize = false, includeReveal = false } = {}) {
+    const matchSnap = state.currentMatch;
+    if (!matchSnap) return state.voteSyncChain;
+    const tally = computeLineTally();
+    const duration = Math.max(0, Date.now() - state.matchLoadedAt);
+
+    if (!finalize && !includeReveal && tally.signature === state.lastSyncedSignature) {
+      return state.voteSyncChain;
+    }
+    if (!finalize && tally.outcome === 'none' && state.lastSyncedSignature === '') {
+      return state.voteSyncChain;
+    }
+
+    const assignmentId = matchSnap.assignment_id;
+    const sigToSave = tally.outcome === 'none' ? '' : tally.signature;
+
+    state.voteSyncChain = state.voteSyncChain
+      .catch(() => null)
+      .then(async () => {
+        const res = await apiFetch('/api/match/vote', {
+          method: 'POST',
+          body: JSON.stringify({
+            assignment_id: assignmentId,
+            outcome: tally.outcome,
+            reason: tally.reason,
+            line_comments: tally.lineComments,
+            read_duration_ms: duration,
+            finalize,
+            include_reveal: includeReveal,
+          }),
+        });
+        if (state.currentMatch && state.currentMatch.assignment_id === assignmentId) {
+          state.lastSyncedSignature = sigToSave;
+        }
+        return { res, tally, matchSnap };
+      });
+
+    return state.voteSyncChain;
+  }
+
+  async function flushCurrentVoteIfNeeded() {
+    if (!state.currentMatch) return null;
+    const tally = computeLineTally();
+    if (tally.totalPicked > 0 || state.lastSyncedSignature !== '') {
+      try {
+        return await enqueueVoteSync({ finalize: true, includeReveal: false });
+      } catch {
+        return null;
+      }
+    }
+    return state.voteSyncChain.catch(() => null);
+  }
+
+  function renderLastRecapBar() {
+    const bar = document.getElementById('lastMatchRecapBar');
+    if (!bar) return;
+    const r = state.lastRecap;
+    if (!r) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    bar.classList.remove('hidden');
+    if (r.revoked) {
+      bar.innerHTML = `
+        <div class="recap-main">
+          <span class="recap-muted">Đã hủy phiếu bài trước (${escapeHtml(r.passageId)})</span>
+        </div>
+        <div class="recap-actions">
+          <button type="button" class="btn-ghost btn-xs" id="btnDismissRecap">✕</button>
+        </div>
+      `;
+    } else {
+      const winTxt =
+        r.outcome === 'left'
+          ? 'Bản A thắng'
+          : r.outcome === 'right'
+            ? 'Bản B thắng'
+            : 'Hòa';
+      const tieTxt = r.countTie > 0 ? `, ${r.countTie} ngang` : '';
+      bar.innerHTML = `
+        <div class="recap-main">
+          <span class="recap-badge">${escapeHtml(r.passageId)} · A ${r.countA} – ${r.countB} B${escapeHtml(tieTxt)} (${winTxt})</span>
+          <span class="recap-reveal">A: <strong>${escapeHtml(r.leftName)}</strong> · B: <strong>${escapeHtml(r.rightName)}</strong></span>
+        </div>
+        <div class="recap-actions">
+          <button type="button" class="btn-ghost btn-xs btn-recap-revoke" id="btnRevokeLastRecap">Hủy phiếu này</button>
+          <button type="button" class="btn-ghost btn-xs" id="btnDismissRecap">✕</button>
+        </div>
+      `;
+    }
+
+    document.getElementById('btnDismissRecap')?.addEventListener('click', () => {
+      state.lastRecap = null;
+      renderLastRecapBar();
+    });
+    document.getElementById('btnRevokeLastRecap')?.addEventListener('click', async () => {
+      if (!state.lastRecap || state.lastRecap.revoked) return;
+      const targetId = state.lastRecap.assignmentId;
+      try {
+        const res = await apiFetch('/api/match/revoke', {
+          method: 'POST',
+          body: JSON.stringify({ assignment_id: targetId }),
+        });
+        if (!res.already_revoked) {
+          state.sessionCount = Math.max(0, state.sessionCount - 1);
+          sessionStorage.setItem(STORAGE_KEYS.sessionCount, String(state.sessionCount));
+          if (state.annotator) {
+            state.annotator.votes_count = Math.max(0, (state.annotator.votes_count || 1) - 1);
+            localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(state.annotator));
+          }
+          renderAnnotatorUI();
+        }
+        state.lastRecap.revoked = true;
+        renderLastRecapBar();
+        showToast('Đã hủy phiếu bài trước');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  async function finishCurrentAndLoadNext() {
+    if (state.switchingBusy) return;
+    state.switchingBusy = true;
+    const btn = document.getElementById('btnFinishMatchNext');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang chuyển bộ test…';
+    }
+
+    try {
+      const matchSnap = state.currentMatch;
+      const tally = computeLineTally();
+      if (matchSnap && tally.totalPicked > 0) {
+        const out = await enqueueVoteSync({ finalize: true, includeReveal: true });
+        const rev = out?.res?.reveal;
+        state.lastRecap = {
+          assignmentId: matchSnap.assignment_id,
+          passageId: matchSnap.passage.id,
+          outcome: tally.outcome,
+          countA: tally.countA,
+          countB: tally.countB,
+          countTie: tally.countTie,
+          leftName: rev?.left?.display_name || 'Bản A',
+          rightName: rev?.right?.display_name || 'Bản B',
+          revoked: false,
+        };
+      } else if (matchSnap && state.lastSyncedSignature !== '') {
+        await enqueueVoteSync({ finalize: true, includeReveal: false }).catch(() => null);
+      }
+      renderLastRecapBar();
+      await loadNextMatch({ keepRecap: true });
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      state.switchingBusy = false;
+      if (btn) btn.disabled = false;
+      renderAutoTallyDock();
+    }
+  }
+
+  async function loadNextMatch(opts = {}) {
+    if (!state.annotator) {
+      await initAnnotator();
+      if (!state.annotator) {
+        openModal('modalAnnotator');
+        return;
+      }
+    }
+
+    if (!opts.keepRecap) {
+      await flushCurrentVoteIfNeeded();
     }
 
     const alertBox = document.getElementById('arenaAlert');
     alertBox.classList.add('hidden');
     document.getElementById('psgBookTitle').textContent = 'Đang bốc đoạn trích…';
     document.getElementById('paragraphRows').innerHTML =
-      '<div style="padding:36px;text-align:center;color:var(--ink-muted)">Đang tải bản dịch chấm mù…</div>';
+      '<div style="padding:36px;text-align:center;color:var(--ink-muted)">Đang tải bộ test chấm mù…</div>';
 
-    state.votedReveal = null;
-    state.voteRevoked = false;
     state.peekZhRows.clear();
-    state.lineNotes.clear();
-    state.editingLineIdx = null;
-    updateLineNoteCountHint();
-    document.getElementById('voteFormArea').classList.remove('hidden');
-    document.getElementById('voteRevealArea').classList.add('hidden');
-    document.getElementById('revealBadgeA').classList.add('hidden');
-    document.getElementById('revealBadgeB').classList.add('hidden');
-    document.getElementById('voteReasonInput').value = '';
-    document.getElementById('reasonDrawer').classList.remove('mobile-open');
-    document.getElementById('btnToggleMobileReason').textContent = '+ Lý do chấm (tùy chọn)';
-    document.querySelectorAll('#quickReasonTags .tag-chip').forEach((c) => c.classList.remove('selected'));
+    state.linePicks.clear();
+    state.currentMatchCounted = false;
+    state.lastSyncedSignature = '';
+    renderAutoTallyDock();
 
     try {
       const data = await apiFetch('/api/match/next', {
@@ -656,6 +895,7 @@
       state.matchLoadedAt = Date.now();
       renderCurrentMatchMeta();
       renderMatchParagraphs();
+      renderAutoTallyDock();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       document.getElementById('paragraphRows').innerHTML = '';
@@ -674,7 +914,7 @@
       viTitle !== p.series_zh ? `«${viTitle}» (${p.series_zh})` : `«${p.series_zh}»`;
     const genreLabel = translateGenre(p.genre);
     document.getElementById('psgStats').textContent =
-      `${genreLabel ? genreLabel + ' · ' : ''}${p.line_count} đoạn · ${p.char_count_zh} chữ Hán`;
+      `${genreLabel ? genreLabel + ' · ' : ''}${p.line_count} câu · ${p.char_count_zh} chữ Hán`;
 
     const ctxBox = document.getElementById('psgContextBox');
     const ctxTxt = document.getElementById('psgContextText');
@@ -687,50 +927,37 @@
     }
   }
 
-  function getActiveLineCommentsArray() {
-    const out = [];
-    for (const [idx, val] of state.lineNotes.entries()) {
-      const pref = val?.preference || null;
-      const comment = (val?.comment || '').trim();
-      if (pref || comment) {
-        out.push({ line_index: idx, preference: pref, comment });
-      }
-    }
-    out.sort((a, b) => a.line_index - b.line_index);
-    return out;
+  function applyRowPickVisualState(rowEl, curPick) {
+    if (!rowEl) return;
+    rowEl.classList.toggle('row-picked-left', curPick === 'left');
+    rowEl.classList.toggle('row-picked-right', curPick === 'right');
+    rowEl.classList.toggle('row-picked-tie', curPick === 'tie');
+    rowEl.querySelectorAll('.line-pick-btn').forEach((btn) => {
+      const p = btn.dataset.pick;
+      const active = p === curPick;
+      btn.classList.toggle('is-picked', active);
+      if (p === 'left') btn.textContent = active ? '✓ Chọn A' : 'Chọn A';
+      else if (p === 'right') btn.textContent = active ? '✓ Chọn B' : 'Chọn B';
+      else if (p === 'tie') btn.textContent = active ? '✓ Ngang nhau' : 'Ngang nhau';
+    });
   }
 
-  function updateLineNoteCountHint() {
-    const cnt = getActiveLineCommentsArray().length;
-    let badge = document.getElementById('lineNotesCountHint');
-    if (!badge) {
-      const reasonInput = document.getElementById('voteReasonInput');
-      if (reasonInput && reasonInput.parentElement) {
-        badge = document.createElement('div');
-        badge.id = 'lineNotesCountHint';
-        badge.className = 'line-notes-count-hint hidden';
-        reasonInput.parentElement.insertBefore(badge, reasonInput);
-      }
-    }
-    if (badge) {
-      if (cnt > 0) {
-        badge.textContent = `Đã ghi ${cnt} nhận xét theo đoạn`;
-        badge.classList.remove('hidden');
-      } else {
-        badge.classList.add('hidden');
-      }
-    }
-    const mobToggle = document.getElementById('btnToggleMobileReason');
-    if (mobToggle && !document.getElementById('reasonDrawer')?.classList.contains('mobile-open')) {
-      mobToggle.textContent = cnt > 0 ? `+ Lý do chấm (${cnt} ghi chú đoạn)` : '+ Lý do chấm (tùy chọn)';
-    }
-  }
+  function toggleLinePick(idx, pref) {
+    if (!state.currentMatch) return;
+    const prev = state.linePicks.get(idx) || null;
+    const next = prev === pref ? null : pref;
+    if (next) state.linePicks.set(idx, next);
+    else state.linePicks.delete(idx);
 
-  function formatLinePrefLabel(pref) {
-    if (pref === 'left') return 'Đoạn này A hay hơn';
-    if (pref === 'right') return 'Đoạn này B hay hơn';
-    if (pref === 'both_bad') return 'Cả hai đều có lỗi';
-    return '';
+    const rowEl = document.querySelector(`#paragraphRows .para-row[data-row-idx="${idx}"]`);
+    applyRowPickVisualState(rowEl, next);
+
+    const tally = computeLineTally();
+    updateSessionCountersForActiveMatch(tally.totalPicked > 0);
+    renderAutoTallyDock();
+    enqueueVoteSync({ finalize: false, includeReveal: false }).catch((err) => {
+      showToast(err.message);
+    });
   }
 
   function renderMatchParagraphs() {
@@ -743,7 +970,6 @@
     const rightList = m.right_paragraphs || [];
     const count = zhList.length;
     const isMobileViewport = window.matchMedia('(max-width: 768px)').matches;
-    const canAnnotate = !state.votedReveal;
 
     const rowsHtml = [];
     for (let i = 0; i < count; i++) {
@@ -760,75 +986,47 @@
       const showPeek = state.layout === 'two-col' && state.peekZhRows.has(i);
       const peekHtml = showPeek && !isMobileViewport ? `<div class="inline-ja-peek">${escapeHtml(zh)}</div>` : '';
 
-      const note = state.lineNotes.get(i);
-      const hasNote = Boolean(note && (note.preference || (note.comment && note.comment.trim())));
-      const isEditing = canAnnotate && state.editingLineIdx === i;
+      const curPick = state.linePicks.get(i) || null;
+      const rowPickCls =
+        curPick === 'left'
+          ? 'row-picked-left'
+          : curPick === 'right'
+            ? 'row-picked-right'
+            : curPick === 'tie'
+              ? 'row-picked-tie'
+              : '';
 
       const peekBtnHtml =
         state.layout === 'two-col'
           ? `<button type="button" class="peek-ja-trigger" data-peek-idx="${i}">${showPeek ? 'Ẩn gốc' : 'Nguyên tác'}</button>`
           : '';
-      const noteTriggerHtml =
-        canAnnotate && !isEditing
-          ? `<button type="button" class="line-note-trigger ${hasNote ? 'has-note' : ''}" data-note-idx="${i}"><span class="trig-full">${
-              hasNote ? '✓ Đã nhận xét' : '+ Nhận xét đoạn'
-            }</span><span class="trig-short">${hasNote ? '✓Đã ghi' : '+Ghi chú'}</span></button>`
-          : '';
 
-      let bottomBarHtml = '';
-      if (isEditing) {
-        const curPref = note?.preference || '';
-        const curComment = note?.comment || '';
-        bottomBarHtml = `
-          <div class="line-note-editor" data-editor-idx="${i}">
-            <div class="line-note-Controls">
-              <span class="line-note-lbl">Đoạn ${i + 1}:</span>
-              <div class="line-pref-group">
-                <button type="button" class="line-pref-btn ${curPref === 'left' ? 'active-left' : ''}" data-pref="left">A hay hơn</button>
-                <button type="button" class="line-pref-btn ${curPref === 'right' ? 'active-right' : ''}" data-pref="right">B hay hơn</button>
-                <button type="button" class="line-pref-btn ${curPref === 'both_bad' ? 'active-bad' : ''}" data-pref="both_bad">Cả hai lỗi</button>
-              </div>
-              <input
-                type="text"
-                class="line-note-input"
-                maxlength="300"
-                value="${escapeHtml(curComment)}"
-                placeholder="Ghi chú cho đoạn này…"
-              />
-              <div class="line-note-btns">
-                <button type="button" class="btn-ghost btn-xs line-note-done">Đóng</button>
-                <button type="button" class="btn-ghost btn-xs line-note-clear">Xóa</button>
-              </div>
-            </div>
-          </div>
-        `;
-      } else if (hasNote) {
-        const prefTxt = formatLinePrefLabel(note.preference);
-        const cmtTxt = (note.comment || '').trim();
-        bottomBarHtml = `
-          <div class="line-note-saved ${canAnnotate ? 'clickable' : ''}" data-saved-idx="${i}" title="${
-            canAnnotate ? 'Nhấn để sửa nhận xét' : ''
-          }">
-            <span class="saved-tag-head">Đoạn ${i + 1}</span>
-            ${prefTxt ? `<span class="saved-pref-pill pref-${escapeHtml(note.preference)}">${escapeHtml(prefTxt)}</span>` : ''}
-            ${cmtTxt ? `<span class="saved-cmt-text">${escapeHtml(cmtTxt)}</span>` : ''}
-          </div>
-        `;
-      }
+      const pickBarHtml = `
+        <div class="line-pick-bar" data-pick-row="${i}">
+          <button type="button" class="line-pick-btn pick-left ${curPick === 'left' ? 'is-picked' : ''}" data-pick="left">${
+            curPick === 'left' ? '✓ Chọn A' : 'Chọn A'
+          }</button>
+          <button type="button" class="line-pick-btn pick-tie ${curPick === 'tie' ? 'is-picked' : ''}" data-pick="tie">${
+            curPick === 'tie' ? '✓ Ngang nhau' : 'Ngang nhau'
+          }</button>
+          <button type="button" class="line-pick-btn pick-right ${curPick === 'right' ? 'is-picked' : ''}" data-pick="right">${
+            curPick === 'right' ? '✓ Chọn B' : 'Chọn B'
+          }</button>
+        </div>
+      `;
 
       rowsHtml.push(`
-        <div class="para-row ${showPeek ? 'peek-open' : ''} ${hasNote ? 'row-has-note' : ''}" data-row-idx="${i}">
+        <div class="para-row ${showPeek ? 'peek-open' : ''} ${rowPickCls}" data-row-idx="${i}">
           <div class="cell-num">
             <span class="num-left-wrap">
               <span class="num-idx">${i + 1}</span>
               ${peekBtnHtml}
             </span>
-            ${noteTriggerHtml}
           </div>
           <div class="cell-ja">${escapeHtml(zh)}</div>
           <div class="cell-a reading-text">${htmlA}${peekHtml}</div>
           <div class="cell-b reading-text">${htmlB}</div>
-          ${bottomBarHtml}
+          ${pickBarHtml}
         </div>
       `);
     }
@@ -845,207 +1043,19 @@
       });
     });
 
-    container.querySelectorAll('.line-note-trigger').forEach((btn) => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        state.editingLineIdx = parseInt(btn.dataset.noteIdx, 10);
-        renderMatchParagraphs();
-      });
-    });
-
-    container.querySelectorAll('.line-note-saved.clickable').forEach((bar) => {
-      bar.addEventListener('click', () => {
-        state.editingLineIdx = parseInt(bar.dataset.savedIdx, 10);
-        renderMatchParagraphs();
-      });
-    });
-
-    const activeEditor = container.querySelector('.line-note-editor');
-    if (activeEditor) {
-      const idx = parseInt(activeEditor.dataset.editorIdx, 10);
-      const inputEl = activeEditor.querySelector('.line-note-input');
-      const ensureEntry = () => {
-        if (!state.lineNotes.has(idx)) {
-          state.lineNotes.set(idx, { preference: null, comment: '' });
-        }
-        return state.lineNotes.get(idx);
-      };
-
-      inputEl.addEventListener('input', () => {
-        const entry = ensureEntry();
-        entry.comment = inputEl.value;
-        updateLineNoteCountHint();
-      });
-
-      inputEl.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === 'Escape') {
-          ev.preventDefault();
-          state.editingLineIdx = null;
-          renderMatchParagraphs();
-        }
-      });
-
-      activeEditor.querySelectorAll('.line-pref-btn').forEach((pBtn) => {
-        pBtn.addEventListener('click', () => {
-          const entry = ensureEntry();
-          const pVal = pBtn.dataset.pref;
-          entry.preference = entry.preference === pVal ? null : pVal;
-          updateLineNoteCountHint();
-          renderMatchParagraphs();
+    container.querySelectorAll('.line-pick-bar').forEach((bar) => {
+      const idx = parseInt(bar.dataset.pickRow, 10);
+      bar.querySelectorAll('.line-pick-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          toggleLinePick(idx, btn.dataset.pick);
         });
       });
-
-      activeEditor.querySelector('.line-note-done').addEventListener('click', () => {
-        state.editingLineIdx = null;
-        renderMatchParagraphs();
-      });
-
-      activeEditor.querySelector('.line-note-clear').addEventListener('click', () => {
-        state.lineNotes.delete(idx);
-        state.editingLineIdx = null;
-        updateLineNoteCountHint();
-        renderMatchParagraphs();
-      });
-    }
-  }
-
-  async function submitVote(outcome) {
-    if (!state.currentMatch || state.votedReveal || state.votingBusy) return;
-    state.votingBusy = true;
-
-    const selectedTags = Array.from(document.querySelectorAll('#quickReasonTags .tag-chip.selected')).map(
-      (el) => el.dataset.tag
-    );
-    const freeText = document.getElementById('voteReasonInput').value.trim();
-    const combinedReason = [...selectedTags, freeText].filter(Boolean).join('; ');
-    const lineComments = getActiveLineCommentsArray();
-    const duration = Math.max(0, Date.now() - state.matchLoadedAt);
-
-    try {
-      const res = await apiFetch('/api/match/vote', {
-        method: 'POST',
-        body: JSON.stringify({
-          assignment_id: state.currentMatch.assignment_id,
-          outcome,
-          reason: combinedReason || null,
-          line_comments: lineComments.length > 0 ? lineComments : undefined,
-          read_duration_ms: duration,
-        }),
-      });
-
-      state.votedReveal = res.reveal;
-      state.editingLineIdx = null;
-      state.sessionCount += 1;
-      sessionStorage.setItem(STORAGE_KEYS.sessionCount, String(state.sessionCount));
-      if (state.annotator) {
-        state.annotator.votes_count = (state.annotator.votes_count || 0) + 1;
-        localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(state.annotator));
-      }
-      renderAnnotatorUI();
-      renderMatchParagraphs();
-      renderVoteReveal(outcome, res.reveal);
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      state.votingBusy = false;
-    }
-  }
-
-  function describeParticipantMeta(p) {
-    if (!p) return '';
-    const scoreTxt = (p.matches_count ?? 1) > 0 ? `Điểm hiện tại ${Number(p.elo_rating).toFixed(1)}` : 'Đang phân hạng';
-    if (p.model_tier === 'fan' || p.kind === 'human_translator') {
-      return `Dịch giả cá nhân · ${scoreTxt}`;
-    }
-    if (p.model_tier === 'local') {
-      return `Mô hình cục bộ · ${scoreTxt}`;
-    }
-    const sub = p.source === 'community' && p.submitter_name ? ` · @${p.submitter_name}` : '';
-    return `${p.source === 'community' ? 'Mô hình cộng đồng' : 'AI chủ lực'}${sub} · ${scoreTxt}`;
-  }
-
-  function renderVoteReveal(outcome, reveal) {
-    document.getElementById('voteFormArea').classList.add('hidden');
-    const revArea = document.getElementById('voteRevealArea');
-    revArea.classList.remove('hidden');
-
-    const left = reveal?.left;
-    const right = reveal?.right;
-
-    document.getElementById('revealNameLeft').textContent = left?.display_name || '—';
-    document.getElementById('revealMetaLeft').textContent = describeParticipantMeta(left);
-    document.getElementById('revealNameRight').textContent = right?.display_name || '—';
-    document.getElementById('revealMetaRight').textContent = describeParticipantMeta(right);
-
-    document.getElementById('revealCardLeft').classList.toggle('winner', outcome === 'left');
-    document.getElementById('revealCardRight').classList.toggle('winner', outcome === 'right');
-
-    const centerLbl = document.getElementById('revealOutcomeLabel');
-    centerLbl.classList.remove('is-revoked');
-    centerLbl.textContent =
-      outcome === 'left'
-        ? 'Bạn đã chọn: Bản dịch A hay hơn'
-        : outcome === 'right'
-          ? 'Bạn đã chọn: Bản dịch B hay hơn'
-          : 'Bạn đã chọn: Tương đương nhau';
-
-    const btnRevoke = document.getElementById('btnRevokeVote');
-    if (btnRevoke) {
-      btnRevoke.disabled = false;
-      btnRevoke.textContent = 'Hủy phiếu này';
-    }
-
-    const badgeA = document.getElementById('revealBadgeA');
-    const badgeB = document.getElementById('revealBadgeB');
-    badgeA.textContent = left?.display_name || '';
-    badgeB.textContent = right?.display_name || '';
-    badgeA.classList.remove('hidden');
-    badgeB.classList.remove('hidden');
-  }
-
-  async function revokeCurrentVote() {
-    if (!state.currentMatch || !state.votedReveal || state.voteRevoked || state.revokingBusy) return;
-    const btnRevoke = document.getElementById('btnRevokeVote');
-    state.revokingBusy = true;
-    if (btnRevoke) btnRevoke.disabled = true;
-
-    try {
-      const res = await apiFetch('/api/match/revoke', {
-        method: 'POST',
-        body: JSON.stringify({ assignment_id: state.currentMatch.assignment_id }),
-      });
-
-      state.voteRevoked = true;
-      if (!res.already_revoked) {
-        state.sessionCount = Math.max(0, state.sessionCount - 1);
-        sessionStorage.setItem(STORAGE_KEYS.sessionCount, String(state.sessionCount));
-        if (state.annotator) {
-          state.annotator.votes_count = Math.max(0, (state.annotator.votes_count || 1) - 1);
-          localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(state.annotator));
-        }
-      }
-      renderAnnotatorUI();
-
-      document.getElementById('revealCardLeft').classList.remove('winner');
-      document.getElementById('revealCardRight').classList.remove('winner');
-      const centerLbl = document.getElementById('revealOutcomeLabel');
-      centerLbl.textContent = 'Đã hủy phiếu (không tính vào thống kê)';
-      centerLbl.classList.add('is-revoked');
-      if (btnRevoke) {
-        btnRevoke.textContent = 'Đã hủy';
-        btnRevoke.disabled = true;
-      }
-      showToast('Đã hủy và xóa phiếu bầu này');
-    } catch (err) {
-      if (btnRevoke) btnRevoke.disabled = false;
-      showToast(err.message);
-    } finally {
-      state.revokingBusy = false;
-    }
+    });
   }
 
   // --- Session Summary Modal ---
   async function showSessionSummary() {
+    await flushCurrentVoteIfNeeded();
     if (state.sessionCount === 0) {
       showToast('Lượt này chưa có phiếu chấm nào');
       return;
@@ -1079,28 +1089,10 @@
         .map((h) => {
           const resTxt =
             h.outcome === 'left'
-              ? `Chọn A (${escapeHtml(h.left_name)})`
+              ? `A thắng (${escapeHtml(h.left_name)})`
               : h.outcome === 'right'
-                ? `Chọn B (${escapeHtml(h.right_name)})`
+                ? `B thắng (${escapeHtml(h.right_name)})`
                 : 'Ngang nhau';
-          const lcArr = Array.isArray(h.line_comments) ? h.line_comments : [];
-          const lcSummary =
-            lcArr.length > 0
-              ? lcArr
-                  .map((lc) => {
-                    const pTag =
-                      lc.preference === 'left'
-                        ? '[A hơn]'
-                        : lc.preference === 'right'
-                          ? '[B hơn]'
-                          : lc.preference === 'both_bad'
-                            ? '[Cả hai lỗi]'
-                            : '';
-                    return `Đoạn ${lc.line_index + 1}${pTag}${lc.comment ? ': ' + lc.comment : ''}`;
-                  })
-                  .join('; ')
-              : '';
-          const fullNote = [h.reason, lcSummary].filter(Boolean).join(' | ');
           return `
             <tr>
               <td>#${h.index} (${escapeHtml(h.passage_id)})</td>
@@ -1108,14 +1100,14 @@
               <td>${escapeHtml(h.left_name)}</td>
               <td>${escapeHtml(h.right_name)}</td>
               <td><strong>${resTxt}</strong></td>
-              <td>${escapeHtml(fullNote || '—')}</td>
+              <td>${escapeHtml(h.reason || '—')}</td>
             </tr>
           `;
         })
         .join('');
 
       box.innerHTML = `
-        <div class="context-box" style="margin-bottom:14px">Lượt này bạn đã chấm tổng cộng <strong>${data.total_questions}</strong> bài.</div>
+        <div class="context-box" style="margin-bottom:14px">Lượt này bạn đã chấm tổng cộng <strong>${data.total_questions}</strong> bộ test.</div>
         <h4 style="margin:12px 0 8px">Thống kê kết quả theo từng mô hình / dịch giả trong lượt này</h4>
         <div class="table-card" style="margin-bottom:16px">
           <table class="lb-table">
@@ -1129,7 +1121,7 @@
         <div class="table-card">
           <table class="lb-table">
             <thead>
-              <tr><th>Bài</th><th>Truyện</th><th>Bản A</th><th>Bản B</th><th>Lựa chọn</th><th>Ghi chú</th></tr>
+              <tr><th>Bài</th><th>Truyện</th><th>Bản A</th><th>Bản B</th><th>Kết quả tổng</th><th>Tỷ số theo câu</th></tr>
             </thead>
             <tbody>${histHtml}</tbody>
           </table>
@@ -1297,31 +1289,30 @@
     box.innerHTML = `<table class="h2h-table"><thead><tr><th>Hàng \\ Cột</th>${headerCols}</tr></thead><tbody>${bodyRows}</tbody></table>`;
   }
 
-  // --- Book Nominations / Catalog ---
+  // --- Direct Book Nominations ---
   function switchTab(tabName) {
+    const prevTab = state.tab;
     state.tab = tabName;
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tabName}`));
-    if (tabName === 'leaderboard') loadLeaderboard();
+    if (prevTab === 'arena' && tabName !== 'arena') {
+      flushCurrentVoteIfNeeded().then(() => {
+        if (tabName === 'leaderboard') loadLeaderboard();
+      });
+    } else if (tabName === 'leaderboard') {
+      loadLeaderboard();
+    }
     if (tabName === 'books') loadCorpusCatalog();
     if (tabName === 'admin' && state.adminToken) loadAdminOverview();
   }
 
-  function jumpToBookSuggestions(prefillQuery = '') {
+  function jumpToBookSuggestions(prefillTitle = '') {
     document.getElementById('bookFilterDrawer')?.classList.add('hidden');
-    if (prefillQuery) {
-      state.corpusQuery = prefillQuery;
-      state.corpusFilter = 'all';
-      const inp = document.getElementById('corpusSearchInput');
-      if (inp) inp.value = prefillQuery;
-      document.querySelectorAll('[data-corpus-filter]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.corpusFilter === 'all');
-      });
-    }
-    state.corpusVisibleCount = state.corpusPageSize;
     switchTab('books');
-    if (state.corpusLoaded) {
-      renderCorpusTab();
+    const titleInp = document.getElementById('inputCustomBookTitle');
+    if (titleInp) {
+      if (prefillTitle) titleInp.value = prefillTitle;
+      titleInp.focus();
     }
   }
 
@@ -1347,229 +1338,102 @@
       state.corpusLoaded = true;
       renderCorpusTab();
     } catch (err) {
-      const meta = document.getElementById('corpusResultMeta');
-      if (meta) meta.textContent = `Không tải được danh mục: ${err.message}`;
+      const meta = document.getElementById('nominatedBooksMeta');
+      if (meta) meta.textContent = `Không tải được danh sách: ${err.message}`;
     }
   }
 
   function formatBookMetaLineHtml(b) {
     const srcHref = safeExternalUrl(b.source_url);
     const srcLinkHtml = srcHref
-      ? `<a class="bw-link" href="${srcHref}" target="_blank" rel="noopener noreferrer">Nguồn ↗</a>`
+      ? `<a class="bw-link" href="${srcHref}" target="_blank" rel="noopener noreferrer">Liên kết nguồn ↗</a>`
       : '';
-    if (b.source === 'custom') {
-      return srcLinkHtml || 'Đề cử ngoài danh sách';
-    }
     const parts = [];
     if (b.author) parts.push(`Tác giả: ${escapeHtml(b.author)}`);
     if (b.genre) parts.push(escapeHtml(translateGenre(b.genre)));
     if (srcLinkHtml) parts.push(srcLinkHtml);
-    return parts.join(' · ') || 'Kho ngữ liệu';
-  }
-
-  function openCustomBookForm(prefillTitle = '') {
-    const form = document.getElementById('customBookForm');
-    if (!form) return;
-    form.classList.remove('hidden');
-    const zhInput = document.getElementById('inputCustomBookZh');
-    const urlInput = document.getElementById('inputCustomBookUrl');
-    if (prefillTitle && zhInput && !zhInput.value.trim()) {
-      zhInput.value = prefillTitle;
-    }
-    if (zhInput && !zhInput.value.trim()) {
-      zhInput.focus();
-    } else if (urlInput) {
-      urlInput.focus();
-    }
+    return parts.join(' · ') || 'Độc giả đề cử';
   }
 
   function renderCorpusTab() {
     const books = state.corpusBooks || [];
-    const votedBooks = books
-      .filter((b) => b.votes_count > 0)
-      .sort((a, b) => b.votes_count - a.votes_count || b.arena_count - a.arena_count);
-
-    document.getElementById('bookStatCorpusTotal').textContent = String(
-      books.filter((b) => b.source !== 'custom').length
-    );
-    document.getElementById('bookStatInArena').textContent = String(books.filter((b) => b.arena_count > 0).length);
-    document.getElementById('bookStatVotedSeries').textContent = String(votedBooks.length);
-
-    const wishCard = document.getElementById('bookWishlistCard');
-    const wishGrid = document.getElementById('bookWishlistGrid');
-    if (votedBooks.length === 0) {
-      wishCard.classList.add('hidden');
-      wishGrid.innerHTML = '';
-    } else {
-      wishCard.classList.remove('hidden');
-      wishGrid.innerHTML = votedBooks
-        .slice(0, 12)
-        .map((b, idx) => {
-          const notePreview =
-            b.notes && b.notes.length > 0
-              ? `<div class="corpus-note-chip" style="margin-top:4px">💬 ${escapeHtml(b.notes[0].note)}</div>`
-              : '';
-          return `
-            <div class="wishlist-rank-item">
-              <div style="display:flex;gap:8px;align-items:flex-start;min-width:0;flex:1">
-                <span class="wishlist-rank-num">#${idx + 1}</span>
-                <div style="min-width:0;flex:1">
-                  <div class="corpus-title-row">
-                    <span class="corpus-title-zh">${escapeHtml(b.title_vi || b.series_zh)}</span>
-                    ${b.source === 'custom' ? `<span class="corpus-badge-custom">Ngoài danh sách</span>` : ''}
-                    ${b.arena_count > 0 ? `<span class="corpus-badge-arena">Đã có ${b.arena_count} bài</span>` : ''}
-                  </div>
-                  <div class="corpus-meta-line">${formatBookMetaLineHtml(b)}</div>
-                  ${notePreview}
-                </div>
-              </div>
-              <button type="button" class="upvote-btn ${b.my_voted ? 'voted' : ''}" data-upvote-series="${escapeHtml(b.series_zh)}">
-                <span>${b.my_voted ? '✓ Đã chọn' : '▲ Đề cử'}</span>
-                <span>${b.votes_count}</span>
-              </button>
-            </div>
-          `;
-        })
-        .join('');
-
-      wishGrid.querySelectorAll('[data-upvote-series]').forEach((btn) => {
-        btn.addEventListener('click', () => toggleBookUpvote(btn.dataset.upvoteSeries));
-      });
-    }
-
-    let list = books.filter((b) => {
-      if (state.corpusFilter === 'unadded' && b.arena_count > 0) return false;
-      if (state.corpusFilter === 'custom' && b.source !== 'custom') return false;
-      if (state.corpusFilter === 'in_arena' && b.arena_count === 0) return false;
-      if (state.corpusFilter === 'mine' && !b.my_voted) return false;
-      return matchesBookQuery(b, state.corpusQuery);
-    });
-
-    if (state.corpusSort === 'title') {
-      list = list.slice().sort((a, b) => (a.title_vi || a.series_zh).localeCompare(b.title_vi || b.series_zh, 'vi'));
-    } else {
-      list = list.slice().sort(
+    const nominated = books
+      .filter((b) => b.source === 'custom' || b.votes_count > 0)
+      .sort(
         (a, b) =>
           b.votes_count - a.votes_count ||
-          b.arena_count - a.arena_count ||
           (a.title_vi || a.series_zh).localeCompare(b.title_vi || b.series_zh, 'vi')
       );
+
+    const metaEl = document.getElementById('nominatedBooksMeta');
+    const listBox = document.getElementById('nominatedBookList');
+    if (!listBox) return;
+
+    const mineCount = nominated.filter((b) => b.my_voted).length;
+    if (metaEl) {
+      metaEl.textContent =
+        nominated.length === 0
+          ? 'Chưa có đề cử nào'
+          : `${nominated.length} truyện đã được đề cử` + (mineCount > 0 ? ` · Bạn đã đề cử ${mineCount}` : '');
     }
 
-    const metaEl = document.getElementById('corpusResultMeta');
-    const mineCount = books.filter((b) => b.my_voted).length;
-    metaEl.textContent = `${list.length} truyện` + (mineCount > 0 ? ` · Bạn đã đề cử ${mineCount} truyện` : '');
-
-    const slice = list.slice(0, state.corpusVisibleCount);
-    const listBox = document.getElementById('corpusBookList');
-
-    if (slice.length === 0) {
+    if (nominated.length === 0) {
       listBox.innerHTML = `
         <div class="empty-hint" style="grid-column:1/-1">
-          <div>Không có truyện khớp từ khóa</div>
-          <div style="margin-top:8px">
-            <button type="button" id="btnEmptyOpenCustomBook" class="btn-outline btn-xs link-accent-btn">
-              + Đề cử truyện ngoài danh sách
-            </button>
-          </div>
+          Chưa có đề cử nào — bạn chỉ cần điền tên truyện hoặc dán liên kết vào ô bên trên rồi nhấn <strong>Gửi đề cử</strong>.
         </div>
       `;
-      document.getElementById('btnEmptyOpenCustomBook')?.addEventListener('click', () => {
-        openCustomBookForm(state.corpusQuery.trim());
-      });
-    } else {
-      listBox.innerHTML = slice
-        .map((b) => {
-          const showZh = b.series_zh && b.series_zh !== b.title_vi;
-          const otherNotes = (b.notes || [])
-            .filter((n) => n.note && n.note !== b.my_note)
-            .slice(0, 2)
-            .map(
-              (n) =>
-                `<div class="corpus-note-chip">💬 ${n.nickname ? escapeHtml(n.nickname) + ': ' : ''}${escapeHtml(n.note)}</div>`
-            )
-            .join('');
+      return;
+    }
 
-          const noteEditorHtml = b.my_voted
-            ? `
-              <div class="corpus-note-editor">
-                <input
-                  type="text"
-                  class="book-note-input"
-                  maxlength="200"
-                  data-note-series="${escapeHtml(b.series_zh)}"
-                  value="${escapeHtml(b.my_note || '')}"
-                  placeholder="Tùy chọn: gợi ý chương hoặc đoạn hay"
-                />
-                <button type="button" class="btn-secondary btn-xs btn-save-book-note" data-save-note-series="${escapeHtml(b.series_zh)}">
-                  Lưu ghi chú
+    listBox.innerHTML = nominated
+      .map((b, idx) => {
+        const showZh = b.series_zh && b.series_zh !== b.title_vi;
+        const allNotes = (b.notes || [])
+          .filter((n) => n.note)
+          .slice(0, 3)
+          .map(
+            (n) =>
+              `<div class="corpus-note-chip">💬 ${n.nickname ? escapeHtml(n.nickname) + ': ' : ''}${escapeHtml(n.note)}</div>`
+          )
+          .join('');
+
+        return `
+          <div class="corpus-book-card ${b.my_voted ? 'is-voted' : ''}">
+            <div class="corpus-card-main">
+              <div class="corpus-card-info">
+                <div class="corpus-title-row">
+                  <span class="wishlist-rank-num">#${idx + 1}</span>
+                  <span class="corpus-title-zh">${escapeHtml(b.title_vi || b.series_zh)}</span>
+                  ${b.arena_count > 0 ? `<span class="corpus-badge-arena">Đã có trong đề (${b.arena_count} bài)</span>` : ''}
+                </div>
+                ${showZh ? `<div class="corpus-title-ja">${escapeHtml(b.series_zh)}</div>` : ''}
+                <div class="corpus-meta-line">${formatBookMetaLineHtml(b)}</div>
+                ${allNotes ? `<div class="corpus-notes-list">${allNotes}</div>` : ''}
+              </div>
+              <div class="corpus-card-actions">
+                <button type="button" class="upvote-btn ${b.my_voted ? 'voted' : ''}" data-upvote-series="${escapeHtml(b.series_zh)}">
+                  <span>${b.my_voted ? '✓ Đã đề cử' : '▲ Đồng tình'}</span>
+                  <span>${b.votes_count}</span>
                 </button>
+                ${
+                  b.arena_count > 0
+                    ? `<button type="button" class="btn-ghost btn-xs" data-play-series="${escapeHtml(b.series_zh)}">Test truyện này →</button>`
+                    : ''
+                }
               </div>
-            `
-            : '';
-
-          return `
-            <div class="corpus-book-card ${b.my_voted ? 'is-voted' : ''}">
-              <div class="corpus-card-main">
-                <div class="corpus-card-info">
-                  <div class="corpus-title-row">
-                    <span class="corpus-title-zh">${escapeHtml(b.title_vi || b.series_zh)}</span>
-                    ${b.source === 'custom' ? `<span class="corpus-badge-custom">Ngoài danh sách</span>` : ''}
-                    ${b.arena_count > 0 ? `<span class="corpus-badge-arena">Đã có ${b.arena_count} bài</span>` : ''}
-                  </div>
-                  ${showZh ? `<div class="corpus-title-ja">${escapeHtml(b.series_zh)}</div>` : ''}
-                  <div class="corpus-meta-line">${formatBookMetaLineHtml(b)}</div>
-                  ${otherNotes ? `<div class="corpus-notes-list">${otherNotes}</div>` : ''}
-                </div>
-                <div class="corpus-card-actions">
-                  <button type="button" class="upvote-btn ${b.my_voted ? 'voted' : ''}" data-upvote-series="${escapeHtml(b.series_zh)}">
-                    <span>${b.my_voted ? '✓ Đã chọn' : '▲ Đề cử'}</span>
-                    ${b.votes_count > 0 ? `<span>${b.votes_count}</span>` : ''}
-                  </button>
-                  ${
-                    b.arena_count > 0
-                      ? `<button type="button" class="btn-ghost btn-xs" data-play-series="${escapeHtml(b.series_zh)}">Chấm truyện này →</button>`
-                      : ''
-                  }
-                </div>
-              </div>
-              ${noteEditorHtml}
             </div>
-          `;
-        })
-        .join('');
+          </div>
+        `;
+      })
+      .join('');
 
-      listBox.querySelectorAll('[data-upvote-series]').forEach((btn) => {
-        btn.addEventListener('click', () => toggleBookUpvote(btn.dataset.upvoteSeries));
-      });
-      listBox.querySelectorAll('[data-play-series]').forEach((btn) => {
-        btn.addEventListener('click', () => playArenaBook(btn.dataset.playSeries));
-      });
-      listBox.querySelectorAll('[data-save-note-series]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const sZh = btn.dataset.saveNoteSeries;
-          const inp = listBox.querySelector(`.book-note-input[data-note-series="${CSS.escape(sZh)}"]`);
-          if (inp) saveBookSuggestionNote(sZh, inp.value.trim());
-        });
-      });
-      listBox.querySelectorAll('.book-note-input').forEach((inp) => {
-        inp.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter') {
-            ev.preventDefault();
-            saveBookSuggestionNote(inp.dataset.noteSeries, inp.value.trim());
-          }
-        });
-      });
-    }
-
-    const moreWrap = document.getElementById('corpusLoadMoreWrap');
-    const moreBtn = document.getElementById('btnLoadMoreCorpus');
-    if (list.length > state.corpusVisibleCount) {
-      moreWrap.classList.remove('hidden');
-      moreBtn.textContent = `Xem thêm (còn ${list.length - state.corpusVisibleCount} truyện)`;
-    } else {
-      moreWrap.classList.add('hidden');
-    }
+    listBox.querySelectorAll('[data-upvote-series]').forEach((btn) => {
+      btn.addEventListener('click', () => toggleBookUpvote(btn.dataset.upvoteSeries));
+    });
+    listBox.querySelectorAll('[data-play-series]').forEach((btn) => {
+      btn.addEventListener('click', () => playArenaBook(btn.dataset.playSeries));
+    });
   }
 
   async function toggleBookUpvote(seriesZh) {
@@ -1590,7 +1454,7 @@
         }
       }
       renderCorpusTab();
-      showToast(res.voted ? 'Đã ghi nhận đề cử' : 'Đã hủy đề cử');
+      showToast(res.voted ? 'Đã cộng phiếu đề cử' : 'Đã hủy đề cử');
     } catch (err) {
       showToast(err.message);
     }
@@ -1598,80 +1462,38 @@
 
   async function handleCustomBookSubmit(ev) {
     ev.preventDefault();
-    const zhInput = document.getElementById('inputCustomBookZh');
-    const viInput = document.getElementById('inputCustomBookVi');
+    const titleInput = document.getElementById('inputCustomBookTitle');
     const urlInput = document.getElementById('inputCustomBookUrl');
+    const noteInput = document.getElementById('inputCustomBookNote');
     const btn = document.getElementById('btnSubmitCustomBook');
-    const series_zh = zhInput.value.trim();
-    const title_vi = viInput.value.trim();
-    const source_url = urlInput.value.trim();
-    if (!series_zh || !source_url) return;
+
+    const title = titleInput ? titleInput.value.trim() : '';
+    const source_url = urlInput ? urlInput.value.trim() : '';
+    const note = noteInput ? noteInput.value.trim() : '';
+
+    if (!title && !source_url) {
+      showToast('Vui lòng nhập tên truyện hoặc dán liên kết truyện');
+      titleInput?.focus();
+      return;
+    }
 
     btn.disabled = true;
     try {
       const res = await apiFetch('/api/books/custom', {
         method: 'POST',
-        body: JSON.stringify({ series_zh, title_vi, source_url }),
+        body: JSON.stringify({ title, source_url, note }),
       });
 
-      zhInput.value = '';
-      viInput.value = '';
-      urlInput.value = '';
-      document.getElementById('customBookForm').classList.add('hidden');
+      if (titleInput) titleInput.value = '';
+      if (urlInput) urlInput.value = '';
+      if (noteInput) noteInput.value = '';
 
-      if (res.created) {
-        state.corpusBooks.unshift({
-          series_zh: res.series_zh,
-          title_vi: res.title_vi,
-          author: '',
-          genre: '',
-          search_aliases: '',
-          source: 'custom',
-          source_url: res.source_url,
-          arena_count: 0,
-          votes_count: res.votes_count,
-          my_voted: true,
-          my_note: '',
-          notes: [],
-        });
-        if (state.corpusFilter === 'in_arena') {
-          state.corpusFilter = 'all';
-          document.querySelectorAll('[data-corpus-filter]').forEach((b) => {
-            b.classList.toggle('active', b.dataset.corpusFilter === 'all');
-          });
-        }
-        state.corpusQuery = '';
-        document.getElementById('corpusSearchInput').value = '';
-        renderCorpusTab();
-        showToast('Đã thêm đề cử truyện mới');
-      } else {
-        await loadCorpusCatalog(true);
-        showToast('Truyện đã có trong danh sách, đã cộng phiếu của bạn');
-      }
+      await loadCorpusCatalog(true);
+      showToast(res.created ? 'Đã gửi đề cử truyện thành công' : 'Truyện đã được đề cử trước đó, đã cộng phiếu của bạn');
     } catch (err) {
       showToast(err.message);
     } finally {
       btn.disabled = false;
-    }
-  }
-
-  async function saveBookSuggestionNote(seriesZh, noteText) {
-    if (!seriesZh) return;
-    try {
-      const res = await apiFetch('/api/books/suggest', {
-        method: 'POST',
-        body: JSON.stringify({ series_zh: seriesZh, action: 'note', note: noteText }),
-      });
-      const item = state.corpusBooks.find((b) => b.series_zh === seriesZh);
-      if (item) {
-        item.my_voted = res.voted;
-        item.votes_count = res.votes_count;
-        item.my_note = res.note || '';
-      }
-      renderCorpusTab();
-      showToast(noteText ? 'Đã lưu ghi chú' : 'Đã xóa ghi chú');
-    } catch (err) {
-      showToast(err.message);
     }
   }
 
@@ -2630,48 +2452,10 @@
       loadNextMatch();
     });
 
-    document.getElementById('corpusSearchInput').addEventListener('input', (ev) => {
-      state.corpusQuery = ev.target.value;
-      state.corpusVisibleCount = state.corpusPageSize;
-      renderCorpusTab();
-    });
-
-    document.getElementById('btnToggleCustomBookForm').addEventListener('click', () => {
-      const form = document.getElementById('customBookForm');
-      if (form.classList.contains('hidden')) {
-        openCustomBookForm(state.corpusQuery.trim());
-      } else {
-        form.classList.add('hidden');
-      }
-    });
-
     document.getElementById('customBookForm').addEventListener('submit', handleCustomBookSubmit);
     document.getElementById('btnJumpToHumanContribute').addEventListener('click', () => {
       switchTab('agent');
       switchSubmitMode('human');
-    });
-
-    document.querySelectorAll('[data-corpus-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.corpusFilter = btn.dataset.corpusFilter;
-        state.corpusVisibleCount = state.corpusPageSize;
-        document.querySelectorAll('[data-corpus-filter]').forEach((b) => b.classList.toggle('active', b === btn));
-        renderCorpusTab();
-      });
-    });
-
-    document.querySelectorAll('[data-corpus-sort]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.corpusSort = btn.dataset.corpusSort;
-        state.corpusVisibleCount = state.corpusPageSize;
-        document.querySelectorAll('[data-corpus-sort]').forEach((b) => b.classList.toggle('active', b === btn));
-        renderCorpusTab();
-      });
-    });
-
-    document.getElementById('btnLoadMoreCorpus').addEventListener('click', () => {
-      state.corpusVisibleCount += state.corpusPageSize;
-      renderCorpusTab();
     });
 
     document.querySelectorAll('[data-filter-preset]').forEach((btn) => {
@@ -2707,26 +2491,8 @@
       loadNextMatch();
     });
 
-    document.querySelectorAll('#quickReasonTags .tag-chip').forEach((chip) => {
-      chip.addEventListener('click', () => chip.classList.toggle('selected'));
-    });
-
-    document.querySelectorAll('.vote-btn').forEach((btn) => {
-      btn.addEventListener('click', () => submitVote(btn.dataset.outcome));
-    });
-
-    document.getElementById('btnSkipMatch').addEventListener('click', () => loadNextMatch());
-    document.getElementById('btnSkipMatchMobile').addEventListener('click', () => loadNextMatch());
-    document.getElementById('btnToggleMobileReason').addEventListener('click', (ev) => {
-      const drawer = document.getElementById('reasonDrawer');
-      const isOpen = drawer.classList.toggle('mobile-open');
-      ev.currentTarget.textContent = isOpen ? 'Thu gọn lý do' : '+ Lý do chấm (tùy chọn)';
-      if (isOpen) document.getElementById('voteReasonInput').focus();
-    });
-    document.getElementById('btnNextMatch').addEventListener('click', () => loadNextMatch());
-    document.getElementById('btnRevokeVote').addEventListener('click', () => revokeCurrentVote());
+    document.getElementById('btnFinishMatchNext').addEventListener('click', () => finishCurrentAndLoadNext());
     document.getElementById('btnFinishSession').addEventListener('click', () => showSessionSummary());
-    document.getElementById('btnFinishFromReveal').addEventListener('click', () => showSessionSummary());
     document.getElementById('btnStartNewSession').addEventListener('click', () => resetNewSession());
 
     window.addEventListener('keydown', (ev) => {
@@ -2736,17 +2502,19 @@
       if (!document.getElementById('modalAnnotator').classList.contains('hidden')) return;
       if (!document.getElementById('modalSessionSummary').classList.contains('hidden')) return;
 
-      if (!state.votedReveal) {
-        if (ev.key === '1' || ev.key === 'ArrowLeft') submitVote('left');
-        else if (ev.key === '2' || ev.key === 'ArrowDown') submitVote('tie');
-        else if (ev.key === '3' || ev.key === 'ArrowRight') submitVote('right');
-      } else if (ev.key === 'Enter' || ev.key === ' ') {
+      if (ev.key === 'Enter') {
         ev.preventDefault();
-        loadNextMatch();
+        finishCurrentAndLoadNext();
       }
     });
 
-    document.getElementById('btnAnnotatorBadge').addEventListener('click', () => openModal('modalAnnotator'));
+    document.getElementById('btnAnnotatorBadge').addEventListener('click', () => {
+      if (state.annotator?.nickname) {
+        const inp = document.getElementById('inputNewNickname');
+        if (inp && !inp.value.trim()) inp.value = state.annotator.nickname;
+      }
+      openModal('modalAnnotator');
+    });
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
     });
@@ -2756,15 +2524,23 @@
       const nickname = document.getElementById('inputNewNickname').value.trim();
       if (!nickname) return;
       try {
-        const res = await apiFetch('/api/annotator/register', {
-          method: 'POST',
-          body: JSON.stringify({ nickname }),
-        });
+        let res;
+        if (state.annotator?.recovery_code) {
+          res = await apiFetch('/api/annotator/recover', {
+            method: 'POST',
+            body: JSON.stringify({ recovery_code: state.annotator.recovery_code, nickname }),
+          });
+        } else {
+          res = await apiFetch('/api/annotator/register', {
+            method: 'POST',
+            body: JSON.stringify({ nickname }),
+          });
+        }
         state.annotator = res;
         localStorage.setItem(STORAGE_KEYS.annotator, JSON.stringify(res));
         renderAnnotatorUI();
         closeModal('modalAnnotator');
-        showToast(`Xin chào, ${res.nickname}! Đã lưu mã khôi phục trên thiết bị này.`);
+        showToast(`Đã lưu biệt danh: ${res.nickname}`);
         if (!state.currentMatch) loadNextMatch();
       } catch (err) {
         showToast(err.message);

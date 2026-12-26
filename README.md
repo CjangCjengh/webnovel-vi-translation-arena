@@ -7,10 +7,10 @@ Nền tảng đánh giá mù đôi (Blind A/B Arena) mã nguồn mở cho dịch
 
 ## Tính năng chính
 
-- **Chấm mù A/B song ngữ**: Đối chiếu từng đoạn 1-1 giữa nguyên tác tiếng Trung và hai bản dịch tiếng Việt ẩn danh, hỗ trợ tô sáng từ ngữ khác biệt, nhận xét riêng từng đoạn và hủy phiếu vừa bỏ nếu bấm nhầm.
+- **Chấm mù A/B theo từng câu & tự cộng tổng**: Chọn trực tiếp Bản A hoặc Bản B ngay dưới từng cặp câu so sánh; hệ thống tự động đếm tổng số câu A / B để phân định thắng thua, không bắt người dùng tự đếm tay.
 - **Không áp đặt bảng tên riêng**: Các mô hình tự xử lý âm Hán-Việt, tên phương Tây/ngoại lai, thuật ngữ và đại từ xưng hô (`xưng hô`) theo thể loại và ngữ cảnh đoạn trích.
 - **Xếp hạng Bradley-Terry**: Ước lượng hợp lý cực đại Davidson-Bradley-Terry có xét kết quả hòa, kèm khoảng tin cậy Bootstrap 95% và ma trận đối đầu trực tiếp.
-- **Lọc theo truyện & mô hình**: Cho phép chọn riêng những tác phẩm hoặc mô hình / dịch giả muốn chấm, đồng thời đề cử truyện mới hoặc tự ứng cử bản dịch cá nhân (`.txt` / `.epub` tách văn bản thuần ngay trên trình duyệt).
+- **Lọc theo truyện & đề cử trực tiếp**: Cho phép chọn riêng những tác phẩm hoặc mô hình muốn test, đề cử truyện mới chỉ bằng tên hoặc liên kết, hoặc tự ứng cử bản dịch cá nhân (`.txt` / `.epub` tách văn bản thuần ngay trên trình duyệt).
 - **API mở cho AI Agent**: Người dùng có thể đăng ký token để cho AI Agent riêng tự tải bộ đề và gửi bản dịch lên hàng đợi duyệt.
 - **Đồng bộ tự động**: Toàn bộ đoạn trích, bản dịch, phiếu chấm và bảng xếp hạng được đồng bộ định kỳ lên Hugging Face Datasets.
 

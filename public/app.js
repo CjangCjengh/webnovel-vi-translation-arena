@@ -614,11 +614,17 @@
     const btnEl = document.getElementById('btnFinishMatchNext');
     if (!statusEl || !btnEl) return;
 
-    const { countA, countB, totalPicked } = computeLineTally();
+    const { countA, countB, totalPicked, outcome } = computeLineTally();
     if (totalPicked === 0) {
       statusEl.innerHTML = `<span class="tally-muted">A 0 : 0 B</span>`;
     } else {
-      statusEl.innerHTML = `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong></span>`;
+      const verdictHtml =
+        outcome === 'left'
+          ? `<span class="tally-verdict verdict-left">A hay hơn</span>`
+          : outcome === 'right'
+            ? `<span class="tally-verdict verdict-right">B hay hơn</span>`
+            : `<span class="tally-verdict verdict-tie">Ngang nhau</span>`;
+      statusEl.innerHTML = `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong></span> ${verdictHtml}`;
     }
     btnEl.textContent = 'Xong, qua bài khác →';
   }

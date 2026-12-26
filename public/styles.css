@@ -3008,3 +3008,169 @@ body.font-sans .cell-ja, body.font-sans .inline-ja-peek {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   High-Density Reading & Minimal Vertical Whitespace Tuning
+   ========================================================= */
+body.size-sm {
+  --read-size: 14px;
+  --read-lh: 1.54;
+}
+
+body.size-md {
+  --read-size: 15.5px;
+  --read-lh: 1.62;
+}
+
+body.size-lg {
+  --read-size: 17.5px;
+  --read-lh: 1.7;
+}
+
+.topbar-inner {
+  min-height: 46px;
+}
+
+.nav-btn {
+  padding: 5px 11px;
+  font-size: 13.5px;
+}
+
+.container {
+  padding: 10px 16px 28px;
+}
+
+.arena-control-card {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.passage-meta-card {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.context-box {
+  margin-top: 6px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.last-match-recap {
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+}
+
+.col-headers {
+  top: 46px;
+  font-size: 13px;
+}
+
+.col-hdr {
+  padding: 7px 12px;
+}
+
+.col-hdr-num {
+  padding: 7px 4px;
+}
+
+.cell-num {
+  padding: 8px 4px 4px;
+}
+
+.cell-ja,
+.cell-a,
+.cell-b {
+  padding: 8px 13px 4px;
+}
+
+.layout-three-col .line-pick-bar,
+.layout-two-col .line-pick-bar {
+  padding: 2px 13px 7px;
+  gap: 6px;
+}
+
+.line-pick-bar {
+  margin-top: 5px;
+  gap: 6px;
+}
+
+.line-pick-btn,
+.line-pick-btn.pick-tie {
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 5px;
+}
+
+.layout-stacked .para-row {
+  padding: 9px 14px;
+}
+
+.layout-stacked .cell-num {
+  padding: 0 0 2px 0;
+}
+
+.layout-stacked .cell-ja {
+  padding: 4px 10px;
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+.layout-stacked .cell-a,
+.layout-stacked .cell-b {
+  padding: 4px 10px;
+  margin-top: 4px;
+}
+
+.vote-dock.vote-dock-single {
+  bottom: 6px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 9px;
+}
+
+.auto-tally-status {
+  font-size: 13px;
+}
+
+.btn-next-set {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 8px 8px 18px;
+  }
+
+  .layout-stacked .para-row,
+  .layout-two-col .para-row,
+  .layout-three-col .para-row {
+    padding: 8px 10px;
+  }
+
+  .layout-stacked .cell-ja,
+  .layout-stacked .cell-a,
+  .layout-stacked .cell-b,
+  .layout-two-col .cell-a,
+  .layout-two-col .cell-b {
+    padding: 4px 8px;
+    margin-top: 4px;
+    margin-bottom: 0;
+  }
+
+  .line-pick-btn,
+  .line-pick-btn.pick-tie {
+    padding: 5px 6px;
+    font-size: 12.5px;
+  }
+
+  .vote-dock.vote-dock-single {
+    bottom: 0;
+    margin: 8px -8px -18px;
+    padding: 6px 10px calc(7px + env(safe-area-inset-bottom));
+    border-radius: 10px 10px 0 0;
+  }
+}

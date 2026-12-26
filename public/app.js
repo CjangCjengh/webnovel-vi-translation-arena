@@ -614,7 +614,7 @@
     const btnEl = document.getElementById('btnFinishMatchNext');
     if (!statusEl || !btnEl) return;
 
-    const { countA, countB, totalPicked, outcome } = computeLineTally();
+    const { countA, countB, countTie, totalPicked, outcome } = computeLineTally();
     if (totalPicked === 0) {
       statusEl.innerHTML =
         `<span class="tally-muted">A 0 : 0 B</span>` +
@@ -626,8 +626,9 @@
           : outcome === 'right'
             ? `<span class="tally-verdict verdict-right">B hay hơn</span>`
             : `<span class="tally-verdict verdict-tie">Ngang nhau</span>`;
+      const tieHtml = countTie > 0 ? ` <span class="cnt-tie">(= ${countTie})</span>` : '';
       statusEl.innerHTML =
-        `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong></span> ` +
+        `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong>${tieHtml}</span> ` +
         `${verdictHtml}` +
         `<span class="tally-anytime-note hide-on-mobile">Đã tự lưu · không cần chọn hết, dừng lúc nào cũng được</span>`;
     }
@@ -892,11 +893,11 @@
     rowEl.classList.toggle('row-picked-left', curPick === 'left');
     rowEl.classList.toggle('row-picked-right', curPick === 'right');
     rowEl.classList.toggle('row-picked-tie', curPick === 'tie');
-    rowEl.querySelectorAll('.choice-cell').forEach((cell) => {
-      const side = cell.dataset.choice;
+    rowEl.querySelectorAll('.choice-cell, .choice-tie').forEach((el) => {
+      const side = el.dataset.choice;
       const active = side === curPick;
-      cell.classList.toggle('is-picked', active);
-      cell.setAttribute('aria-pressed', active ? 'true' : 'false');
+      el.classList.toggle('is-picked', active);
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   }
 
@@ -972,6 +973,7 @@
             <span class="choice-mark mark-a" aria-hidden="true">A</span>
             <div class="choice-body">${htmlA}${peekHtml}</div>
           </div>
+          <button type="button" class="choice-tie ${curPick === 'tie' ? 'is-picked' : ''}" data-choice="tie" data-row="${i}" title="Hai câu ngang nhau" aria-label="Ngang nhau" aria-pressed="${curPick === 'tie' ? 'true' : 'false'}">=</button>
           <div class="cell-b reading-text choice-cell ${curPick === 'right' ? 'is-picked' : ''}" data-choice="right" data-row="${i}" role="button" tabindex="0" aria-pressed="${curPick === 'right' ? 'true' : 'false'}">
             <span class="choice-mark mark-b" aria-hidden="true">B</span>
             <div class="choice-body">${htmlB}</div>
@@ -989,6 +991,14 @@
         if (state.peekZhRows.has(idx)) state.peekZhRows.delete(idx);
         else state.peekZhRows.add(idx);
         renderMatchParagraphs();
+      });
+    });
+
+    container.querySelectorAll('.choice-tie').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const idx = parseInt(btn.dataset.row, 10);
+        toggleLinePick(idx, 'tie');
       });
     });
 

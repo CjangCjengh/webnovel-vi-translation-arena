@@ -2626,6 +2626,18 @@
 
   // --- Boot ---
   (async function boot() {
+    const topbarEl = document.querySelector('.topbar');
+    if (topbarEl) {
+      const syncTopbarHeight = () => {
+        document.documentElement.style.setProperty('--topbar-h', `${topbarEl.offsetHeight}px`);
+      };
+      syncTopbarHeight();
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(syncTopbarHeight).observe(topbarEl);
+      } else {
+        window.addEventListener('resize', syncTopbarHeight);
+      }
+    }
     initPreferences();
     bindEvents();
     await Promise.all([initAnnotator(), loadParticipants()]).catch((e) => console.error(e));

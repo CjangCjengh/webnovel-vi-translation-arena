@@ -1043,7 +1043,7 @@ button:disabled {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: var(--shadow-sm);
 }
 
@@ -3064,8 +3064,13 @@ body.size-lg {
 }
 
 .col-headers {
-  top: 46px;
+  top: var(--topbar-h, 47px);
   font-size: 13px;
+  border-radius: 9px 9px 0 0;
+}
+
+.para-row:last-child {
+  border-radius: 0 0 9px 9px;
 }
 
 .col-hdr {

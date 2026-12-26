@@ -3685,35 +3685,37 @@ body.size-lg {
   }
 }
 
-/* Stacked Layout: circular '(=)' sits on the LEFT right beside (A) and (B) */
+/* Stacked Layout: 100% full width (0 horizontal gutter), '(=)' aligned directly between (A) and (B) on the card seam */
 .layout-stacked .para-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  grid-template-areas:
-    'ja   ja'
-    'tie  a'
-    'tie  b';
-  column-gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .layout-stacked .cell-ja {
-  grid-area: ja;
+  grid-column: 1;
+  grid-row: 1;
 }
 
-.layout-stacked .cell-a {
-  grid-area: a;
+.layout-stacked .cell-a.choice-cell {
+  grid-column: 1;
+  grid-row: 2;
 }
 
-.layout-stacked .cell-b {
-  grid-area: b;
+.layout-stacked .cell-b.choice-cell {
+  grid-column: 1;
+  grid-row: 3;
+  margin-top: 8px;
 }
 
 .layout-stacked .choice-tie {
-  grid-area: tie;
-  align-self: center;
-  justify-self: center;
-  margin-top: 5px;
-  transform: none;
+  grid-column: 1;
+  grid-row: 3;
+  justify-self: start;
+  align-self: start;
+  margin-left: 15px;
+  margin-top: 4px;
+  transform: translateY(-50%);
+  z-index: 4;
 }
 
 .layout-stacked .para-row.row-picked-tie .cell-a.choice-cell,
@@ -3724,32 +3726,36 @@ body.size-lg {
 @media (max-width: 980px) {
   .layout-three-col .para-row {
     display: grid;
-    grid-template-columns: 22px minmax(0, 1fr);
-    grid-template-areas:
-      'ja   ja'
-      'tie  a'
-      'tie  b';
-    column-gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .layout-three-col .cell-ja {
-    grid-area: ja;
+    grid-column: 1;
+    grid-row: 1;
   }
 
-  .layout-three-col .cell-a {
-    grid-area: a;
+  .layout-three-col .cell-a.choice-cell {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 7px 12px;
   }
 
-  .layout-three-col .cell-b {
-    grid-area: b;
+  .layout-three-col .cell-b.choice-cell {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 7px 12px;
+    margin-top: 8px;
   }
 
   .layout-three-col .choice-tie {
-    grid-area: tie;
-    align-self: center;
-    justify-self: center;
-    margin-top: 5px;
-    transform: none;
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+    align-self: start;
+    margin-left: 15px;
+    margin-top: 4px;
+    transform: translateY(-50%);
+    z-index: 4;
   }
 }
 
@@ -3757,46 +3763,72 @@ body.size-lg {
   .layout-stacked .para-row,
   .layout-three-col .para-row {
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr);
-    grid-template-areas:
-      'ja   ja'
-      'tie  a'
-      'tie  b';
-    column-gap: 5px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout-stacked .cell-a.choice-cell,
+  .layout-three-col .cell-a.choice-cell {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 6px 10px;
+  }
+
+  .layout-stacked .cell-b.choice-cell,
+  .layout-three-col .cell-b.choice-cell {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 6px 10px;
+    margin-top: 7px;
+  }
+
+  .layout-stacked .choice-tie,
+  .layout-three-col .choice-tie {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+    align-self: start;
+    margin-left: 13px;
+    margin-top: 3.5px;
+    transform: translateY(-50%);
+    z-index: 4;
   }
 
   .layout-two-col .para-row {
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr);
-    grid-template-areas:
-      'num  num'
-      'ja   ja'
-      'tie  a'
-      'tie  b';
-    column-gap: 5px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .layout-two-col .cell-num {
-    grid-area: num;
+    grid-column: 1;
+    grid-row: 1;
   }
 
   .layout-two-col .cell-ja {
-    grid-area: ja;
+    grid-column: 1;
+    grid-row: 2;
   }
 
-  .layout-two-col .cell-a {
-    grid-area: a;
+  .layout-two-col .cell-a.choice-cell {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 6px 10px;
   }
 
-  .layout-two-col .cell-b {
-    grid-area: b;
+  .layout-two-col .cell-b.choice-cell {
+    grid-column: 1;
+    grid-row: 4;
+    padding: 6px 10px;
+    margin-top: 7px;
   }
 
   .layout-two-col .choice-tie {
-    grid-area: tie;
-    align-self: center;
-    justify-self: center;
-    margin-top: 5px;
-    transform: none;
+    grid-column: 1;
+    grid-row: 4;
+    justify-self: start;
+    align-self: start;
+    margin-left: 13px;
+    margin-top: 3.5px;
+    transform: translateY(-50%);
+    z-index: 4;
   }
 }

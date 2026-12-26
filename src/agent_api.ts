@@ -152,7 +152,7 @@ ${statusLine}
 2. **Khớp số đoạn tuyệt đối 1-1**:
    - Nguyên tác \`zh_paragraphs\` có \`N\` phần tử thì mảng \`vi_paragraphs\` gửi lên **bắt buộc có đúng \`N\` phần tử**, đoạn \`i\` dịch đúng đoạn \`i\`, cấm gộp hoặc tách đoạn.
 3. **Tự xử lý tên riêng, âm Hán-Việt & đại từ xưng hô**:
-   - Hệ thống **không** cung cấp bảng tên riêng sẵn nhằm đánh giá thực lực xử lý âm Hán-Việt, tên phương Tây/ngoại lai và đại từ xưng hô (\`xưng hô\`) phù hợp với thể loại (\`genre\`) và ngữ cảnh đoạn trích (nếu đoạn trích không rõ giới tính/quan hệ nhân vật, trường \`context_note\` sẽ ghi chú ngắn bằng tiếng Trung).
+   - Hệ thống **không** cung cấp bảng tên riêng sẵn nhằm đánh giá thực lực xử lý âm Hán-Việt, tên phương Tây/ngoại lai và đại từ xưng hô (\`xưng hô\`) phù hợp với thể loại (\`genre\`) và ngữ cảnh đoạn trích (nếu đoạn trích không rõ giới tính/quan hệ nhân vật, trường \`context_note\` sẽ ghi chú ngắn bằng tiếng Việt).
 
 ---
 

@@ -3337,3 +3337,201 @@ body.size-lg {
     margin-top: 0;
   }
 }
+
+/* =========================================================
+   Zero-Clutter Minimalist Chrome & Pure A/B Mark Selectors
+   ========================================================= */
+.topbar {
+  position: static;
+}
+
+.layout-stacked .cell-ja::before,
+.layout-three-col .cell-ja::before,
+.layout-two-col .cell-ja::before,
+.layout-stacked .cell-a::before,
+.layout-stacked .cell-b::before,
+.layout-three-col .cell-a::before,
+.layout-three-col .cell-b::before,
+.layout-two-col .cell-a::before,
+.layout-two-col .cell-b::before {
+  content: none !important;
+  display: none !important;
+}
+
+.choice-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transition: all 0.13s ease;
+}
+
+.choice-mark.mark-a {
+  color: var(--accent);
+  border-color: rgba(40, 89, 67, 0.35);
+}
+
+.choice-mark.mark-b {
+  color: var(--blue);
+  border-color: rgba(42, 82, 138, 0.35);
+}
+
+[data-theme='dark'] .choice-mark.mark-a {
+  border-color: rgba(76, 163, 123, 0.45);
+}
+
+[data-theme='dark'] .choice-mark.mark-b {
+  border-color: rgba(109, 160, 232, 0.45);
+}
+
+@media (hover: hover) {
+  .cell-a.choice-cell:not(.is-picked):hover .choice-mark {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .cell-b.choice-cell:not(.is-picked):hover .choice-mark {
+    border-color: var(--blue);
+    background: var(--blue-soft);
+  }
+}
+
+.para-row.row-picked-left .cell-a .choice-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.para-row.row-picked-right .cell-b .choice-mark {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.layout-three-col .choice-mark,
+.layout-two-col .choice-mark {
+  width: 18px;
+  height: 18px;
+  font-size: 10.5px;
+}
+
+@media (max-width: 768px) {
+  .arena-control-top {
+    gap: 6px;
+  }
+
+  .meta-book-info {
+    width: 100%;
+    gap: 6px;
+  }
+}
+
+/* =========================================================
+   Low-Fatigue Editorial Ink & Surface Color Differentiation
+   (Source: Warm Sepia | A: Deep Forest | B: Deep Indigo)
+   ========================================================= */
+:root,
+[data-theme='paper'] {
+  --ink-source: #5c4a35;
+  --bg-source: #f3eee3;
+  --ink-side-a: #163326;
+  --bg-side-a: #f8fcf9;
+  --ink-side-b: #192b47;
+  --bg-side-b: #f8fafe;
+}
+
+[data-theme='dark'] {
+  --ink-source: #c8ba9e;
+  --bg-source: #23211c;
+  --ink-side-a: #d2ebdc;
+  --bg-side-a: #1a2320;
+  --ink-side-b: #d4e3f5;
+  --bg-side-b: #1a2029;
+}
+
+.cell-ja,
+.inline-ja-peek {
+  color: var(--ink-source);
+}
+
+.layout-three-col .cell-ja {
+  background: rgba(140, 90, 24, 0.03);
+}
+
+[data-theme='dark'] .layout-three-col .cell-ja {
+  background: rgba(226, 169, 75, 0.035);
+}
+
+.cell-a.choice-cell {
+  color: var(--ink-side-a);
+}
+
+.cell-b.choice-cell {
+  color: var(--ink-side-b);
+}
+
+.layout-stacked .cell-ja {
+  background: var(--bg-source);
+  color: var(--ink-source);
+}
+
+.layout-stacked .cell-a.choice-cell:not(.is-picked) {
+  background: var(--bg-side-a);
+}
+
+.layout-stacked .cell-b.choice-cell:not(.is-picked) {
+  background: var(--bg-side-b);
+}
+
+@media (max-width: 980px) {
+  .layout-three-col .cell-a.choice-cell:not(.is-picked) {
+    background: var(--bg-side-a);
+  }
+  .layout-three-col .cell-b.choice-cell:not(.is-picked) {
+    background: var(--bg-side-b);
+  }
+}
+
+@media (max-width: 768px) {
+  .layout-two-col .cell-a.choice-cell:not(.is-picked) {
+    background: var(--bg-side-a);
+  }
+  .layout-two-col .cell-b.choice-cell:not(.is-picked) {
+    background: var(--bg-side-b);
+  }
+}
+
+.dock-right-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-dock-stat {
+  white-space: nowrap;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .dock-right-actions {
+    gap: 6px;
+  }
+
+  .btn-dock-stat {
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+}

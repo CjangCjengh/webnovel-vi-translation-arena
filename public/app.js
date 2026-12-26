@@ -244,7 +244,7 @@
     document.body.classList.remove('font-serif', 'font-sans');
     document.body.classList.add(font === 'sans' ? 'font-sans' : 'font-serif');
     localStorage.setItem(STORAGE_KEYS.font, font);
-    document.getElementById('btnFontToggle').textContent = font === 'sans' ? 'Phông: Không chân' : 'Phông: Có chân';
+    document.getElementById('btnFontToggle').textContent = font === 'sans' ? 'Không chân' : 'Có chân';
   }
 
   function setSize(sz) {
@@ -311,14 +311,14 @@
 
     if (state.annotator) {
       pill.classList.add('logged-in');
-      lbl.textContent = `Người chấm: ${state.annotator.nickname}`;
+      lbl.textContent = state.annotator.nickname;
       curBox.classList.remove('hidden');
       document.getElementById('curIdNickname').textContent = state.annotator.nickname;
       document.getElementById('curIdVotes').textContent = state.annotator.votes_count ?? 0;
       document.getElementById('curIdCode').textContent = state.annotator.recovery_code;
     } else {
       pill.classList.remove('logged-in');
-      lbl.textContent = 'Đặt ID người chấm';
+      lbl.textContent = 'Đặt tên';
       curBox.classList.add('hidden');
     }
 
@@ -562,8 +562,6 @@
   }
 
   function renderFilterSummaryBanner() {
-    const badge = document.getElementById('filterModeBadge');
-    const desc = document.getElementById('filterModeDesc');
     const btnModel = document.getElementById('btnToggleFilter');
     const btnBook = document.getElementById('btnToggleBookFilter');
 
@@ -571,50 +569,12 @@
     const hasBooks = state.selectedBooks.length > 0;
 
     if (btnBook) {
-      btnBook.textContent = hasBooks ? `Chọn truyện (${state.selectedBooks.length})` : 'Chọn truyện';
+      btnBook.textContent = hasBooks ? `Truyện (${state.selectedBooks.length})` : 'Chọn truyện';
       btnBook.classList.toggle('filter-active', hasBooks);
     }
     if (btnModel) {
-      btnModel.textContent = hasModels ? `Chọn mô hình / dịch giả (${state.selectedIds.length})` : 'Chọn mô hình / dịch giả';
+      btnModel.textContent = hasModels ? `Mô hình (${state.selectedIds.length})` : 'Chọn mô hình';
       btnModel.classList.toggle('filter-active', hasModels);
-    }
-
-    const bookMap = new Map(state.arenaBooks.map((b) => [b.series_zh, b]));
-    const pickedBookObjs = state.selectedBooks.map((s) => bookMap.get(s)).filter(Boolean);
-    const totalBookPsgs = pickedBookObjs.reduce((acc, b) => acc + (b.passage_count || 0), 0);
-    const sampleBookNames = pickedBookObjs
-      .slice(0, 2)
-      .map((b) => `«${b.title_vi || b.series_zh}»`)
-      .join(', ');
-    const bookSummaryTxt =
-      pickedBookObjs.length <= 2
-        ? `Giới hạn ${sampleBookNames} (${totalBookPsgs} bài)`
-        : `Giới hạn ${sampleBookNames} và ${pickedBookObjs.length - 2} truyện khác (${totalBookPsgs} bài)`;
-
-    if (!hasModels && !hasBooks) {
-      badge.textContent = 'Ngẫu nhiên';
-      badge.classList.remove('custom');
-      desc.textContent = 'Ghép cặp đối kháng trực tiếp giữa các mô hình AI';
-    } else if (hasBooks && !hasModels) {
-      badge.textContent = `Đã lọc truyện (${state.selectedBooks.length})`;
-      badge.classList.add('custom');
-      desc.textContent = bookSummaryTxt;
-    } else if (!hasBooks && hasModels) {
-      badge.textContent = `Đã lọc mô hình (${state.selectedIds.length})`;
-      badge.classList.add('custom');
-      const names = state.selectedIds
-        .map((id) => state.participants.find((p) => p.id === id)?.display_name || id)
-        .slice(0, 4);
-      desc.textContent =
-        `Giới hạn ${names.join(', ')}` + (state.selectedIds.length > 4 ? ` (+${state.selectedIds.length - 4})` : '');
-    } else {
-      badge.textContent = 'Chấm chọn lọc';
-      badge.classList.add('custom');
-      const names = state.selectedIds
-        .map((id) => state.participants.find((p) => p.id === id)?.display_name || id)
-        .slice(0, 3);
-      desc.textContent =
-        `${bookSummaryTxt} × ${names.join(', ')}` + (state.selectedIds.length > 3 ? ` (+${state.selectedIds.length - 3})` : '');
     }
   }
 
@@ -654,22 +614,13 @@
     const btnEl = document.getElementById('btnFinishMatchNext');
     if (!statusEl || !btnEl) return;
 
-    const { countA, countB, countTie, totalPicked, outcome } = computeLineTally();
+    const { countA, countB, totalPicked } = computeLineTally();
     if (totalPicked === 0) {
-      statusEl.innerHTML = `<span class="tally-muted">Nhấn trực tiếp vào câu A hoặc B thấy hay hơn</span>`;
-      btnEl.textContent = 'Xong rồi, đổi bộ test khác →';
-      return;
+      statusEl.innerHTML = `<span class="tally-muted">A 0 : 0 B</span>`;
+    } else {
+      statusEl.innerHTML = `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong></span>`;
     }
-
-    const verdictHtml =
-      outcome === 'left'
-        ? `<span class="tally-verdict verdict-left">A nhiều hơn</span>`
-        : outcome === 'right'
-          ? `<span class="tally-verdict verdict-right">B nhiều hơn</span>`
-          : `<span class="tally-verdict verdict-tie">Ngang nhau</span>`;
-    const tiePart = countTie > 0 ? ` <span class="tally-muted">· Ngang ${countTie}</span>` : '';
-    statusEl.innerHTML = `<span class="tally-counts">Tổng: <strong class="cnt-a">A ${countA}</strong> – <strong class="cnt-b">${countB} B</strong>${tiePart}</span> ${verdictHtml}`;
-    btnEl.textContent = 'Xong rồi, đổi bộ test khác →';
+    btnEl.textContent = 'Xong, qua bài khác →';
   }
 
   function updateSessionCountersForActiveMatch(hasActiveVote) {
@@ -908,13 +859,11 @@
     const m = state.currentMatch;
     if (!m) return;
     const p = m.passage;
-    document.getElementById('psgIdTag').textContent = p.id;
     const viTitle = p.series_vi || p.series_zh;
     document.getElementById('psgBookTitle').textContent =
       viTitle !== p.series_zh ? `«${viTitle}» (${p.series_zh})` : `«${p.series_zh}»`;
     const genreLabel = translateGenre(p.genre);
-    document.getElementById('psgStats').textContent =
-      `${genreLabel ? genreLabel + ' · ' : ''}${p.line_count} câu · ${p.char_count_zh} chữ Hán`;
+    document.getElementById('psgStats').textContent = genreLabel || '';
 
     const ctxBox = document.getElementById('psgContextBox');
     const ctxTxt = document.getElementById('psgContextText');
@@ -1007,14 +956,14 @@
               ${peekBtnHtml}
             </span>
           </div>
-          <div class="cell-ja"><span class="ja-inline-head"><span class="ja-idx-badge">#${i + 1}</span>Nguyên tác:</span>${escapeHtml(zh)}</div>
+          <div class="cell-ja">${escapeHtml(zh)}</div>
           <div class="cell-a reading-text choice-cell ${curPick === 'left' ? 'is-picked' : ''}" data-choice="left" data-row="${i}" role="button" tabindex="0" aria-pressed="${curPick === 'left' ? 'true' : 'false'}">
-            <span class="choice-radio" aria-hidden="true"></span>
-            <div class="choice-body"><span class="choice-side-tag tag-a">Bản A</span>${htmlA}${peekHtml}</div>
+            <span class="choice-mark mark-a" aria-hidden="true">A</span>
+            <div class="choice-body">${htmlA}${peekHtml}</div>
           </div>
           <div class="cell-b reading-text choice-cell ${curPick === 'right' ? 'is-picked' : ''}" data-choice="right" data-row="${i}" role="button" tabindex="0" aria-pressed="${curPick === 'right' ? 'true' : 'false'}">
-            <span class="choice-radio" aria-hidden="true"></span>
-            <div class="choice-body"><span class="choice-side-tag tag-b">Bản B</span>${htmlB}</div>
+            <span class="choice-mark mark-b" aria-hidden="true">B</span>
+            <div class="choice-body">${htmlB}</div>
           </div>
         </div>
       `);
@@ -2393,7 +2342,6 @@
     document.getElementById('btnDiffHighlight').addEventListener('click', (ev) => {
       state.diffEnabled = !state.diffEnabled;
       ev.currentTarget.classList.toggle('active', state.diffEnabled);
-      ev.currentTarget.textContent = state.diffEnabled ? 'So khác biệt: Bật' : 'So khác biệt: Tắt';
       renderMatchParagraphs();
     });
 
@@ -2634,10 +2582,8 @@
     if (state.annotator) {
       loadNextMatch();
     } else {
-      document.getElementById('psgIdTag').textContent = 'Sẵn sàng';
-      document.getElementById('psgBookTitle').textContent = 'Đặt biệt danh người chấm để bắt đầu';
-      document.getElementById('paragraphRows').innerHTML =
-        '<div style="padding:44px;text-align:center;color:var(--ink-secondary)">Đặt biệt danh người chấm để bắt đầu chấm mù A/B.</div>';
+      document.getElementById('psgBookTitle').textContent = 'Đặt tên để bắt đầu';
+      document.getElementById('paragraphRows').innerHTML = '';
       openModal('modalAnnotator');
     }
   })();

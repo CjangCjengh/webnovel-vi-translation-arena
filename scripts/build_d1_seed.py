@@ -63,17 +63,19 @@ def main():
 
     lines.append("")
 
-    # 2. Model participants
+    # 2. Model participants (only mark active=1 once the model has >=1 seeded translation)
     for m in models:
         tier = m.get("model_tier", "flagship")
         in_pool = int(m.get("in_default_pool", 1))
+        mdir = MODEL_OUT_DIR / m["slug"]
+        has_trans = 1 if (mdir.exists() and any(mdir.glob("P*.json"))) else 0
         lines.append(
             "INSERT INTO participants (id, display_name, kind, model_name, reasoning_effort, translator_name, source, model_tier, in_default_pool, active, created_at) "
             f"VALUES ({sql_esc(m['id'])}, {sql_esc(m['display_name'])}, 'model', {sql_esc(m['model_name'])}, "
-            f"{sql_esc(m['reasoning_effort'])}, NULL, 'official', {sql_esc(tier)}, {in_pool}, 1, {sql_esc(now)}) "
+            f"{sql_esc(m['reasoning_effort'])}, NULL, 'official', {sql_esc(tier)}, {in_pool}, {has_trans}, {sql_esc(now)}) "
             "ON CONFLICT(id) DO UPDATE SET "
             "display_name=excluded.display_name, model_name=excluded.model_name, reasoning_effort=excluded.reasoning_effort, "
-            "model_tier=excluded.model_tier, in_default_pool=excluded.in_default_pool, active=1;"
+            "model_tier=excluded.model_tier, in_default_pool=excluded.in_default_pool, active=excluded.active;"
         )
 
     lines.append("")

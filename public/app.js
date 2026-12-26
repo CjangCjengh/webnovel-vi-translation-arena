@@ -616,7 +616,9 @@
 
     const { countA, countB, totalPicked, outcome } = computeLineTally();
     if (totalPicked === 0) {
-      statusEl.innerHTML = `<span class="tally-muted">A 0 : 0 B</span>`;
+      statusEl.innerHTML =
+        `<span class="tally-muted">A 0 : 0 B</span>` +
+        `<span class="tally-anytime-note"><span class="hide-on-mobile">Không cần chọn hết câu — </span>dừng lúc nào cũng được</span>`;
     } else {
       const verdictHtml =
         outcome === 'left'
@@ -624,7 +626,10 @@
           : outcome === 'right'
             ? `<span class="tally-verdict verdict-right">B hay hơn</span>`
             : `<span class="tally-verdict verdict-tie">Ngang nhau</span>`;
-      statusEl.innerHTML = `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong></span> ${verdictHtml}`;
+      statusEl.innerHTML =
+        `<span class="tally-counts"><strong class="cnt-a">A ${countA}</strong> : <strong class="cnt-b">${countB} B</strong></span> ` +
+        `${verdictHtml}` +
+        `<span class="tally-anytime-note hide-on-mobile">Đã tự lưu · không cần chọn hết, dừng lúc nào cũng được</span>`;
     }
     btnEl.textContent = 'Xong, qua bài khác →';
   }
